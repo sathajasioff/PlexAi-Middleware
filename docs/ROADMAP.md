@@ -1,0 +1,69 @@
+# Roadmap
+
+Build one phase at a time. Each phase ends with a working, testable result and a stop for approval.
+
+## Phase 0 — Spec & setup
+- [ ] Finalise `docs/EVENTS.md` with PlexAi developers (API endpoints, webhook events, signature header, staging env)
+- [ ] Decide payment provider (Stripe or GHL Payments)
+- [ ] Railway project + middleware Postgres created
+- [ ] `.env` filled with test credentials
+
+**Done when:** spec agreed; `npm install` and `npm run db:migrate` work locally.
+
+## Phase 1 — Shared foundation
+- [ ] `packages/config` — zod-validated env
+- [ ] `packages/logger` — pino with `eventId` correlation
+- [ ] `packages/db` — Prisma client + first migration
+- [ ] `packages/security` — HMAC verify (constant-time), AES-256-GCM encrypt/decrypt
+- [ ] `packages/queue` — pg-boss publish/subscribe, queue names, retry + backoff policy
+- [ ] `packages/contracts` — zod schemas for all events in `docs/EVENTS.md`
+
+**Done when:** a script publishes a job, a dummy worker processes it, and a forced failure is retried.
+
+## Phase 2 — Gateway
+- [ ] `/health`, `/webhooks/ghl`, `/webhooks/plexai`, `/webhooks/payments`
+- [ ] Signature verification per source
+- [ ] Save to `Event`, reject duplicates (`externalId`), enqueue, respond 200 fast
+- [ ] Rate limiting
+
+**Done when:** a real GHL workflow webhook lands in `Event`; unsigned/fake requests are rejected.
+
+## Phase 3 — Core sync workers
+- [ ] `packages/clients` — GHL v2 client + PlexAi client
+- [ ] `ghl-sync` — upsert contact, tags, pipeline stage, custom fields; rate limiter
+- [ ] `plexai-sync` — create user (`pending_payment`), update status
+- [ ] `ContactMap` dedupe
+
+**Done when:** GHL form signup → PlexAi user created → GHL contact tagged, end to end in staging.
+
+## Phase 4 — Billing
+- [ ] Payment provider adapter(s)
+- [ ] `verifyPayment` → update `Subscription` → enqueue `plexai.activatePlan` + GHL tag/pipeline jobs
+- [ ] Renewal + scheduled expiry jobs
+
+**Done when:** a test payment activates the correct plan with correct dates; an unpaid form never activates anything.
+
+## Phase 5 — Failures & alerts
+- [ ] Mark events `failed` after max retries
+- [ ] `notification` — Slack + email alerts
+
+**Done when:** PlexAi staging API turned off → retries → alert; turned back on → recovery.
+
+## Phase 6 — Admin API & dashboard
+- [ ] `admin-api` — auth, events list/filter, retry, connections, mappings, stats
+- [ ] `dashboard` — Login, Overview, Events (Retry), Connections, Mappings, Settings; EN/FR
+
+**Done when:** any user's events can be found, failure reason seen, and retried from the dashboard.
+
+## Phase 7 — Hardening & launch
+- [ ] Load test (burst of hundreds of signups), confirm GHL limits hold
+- [ ] Security review (secrets, HTTPS, dashboard auth)
+- [ ] Deploy to Railway (gateway + workers; optionally one combined worker first)
+- [ ] Run in parallel with current inbound webhooks, compare, then switch over
+
+**Done when:** production flow live, old inbound webhooks turned off.
+
+## Later
+- [ ] GHL OAuth / Marketplace app (if PlexAi customers connect their own GHL)
+- [ ] More PlexAi usage events for nurture workflows
+- [ ] Scale/split workers based on traffic
