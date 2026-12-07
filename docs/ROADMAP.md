@@ -3,10 +3,10 @@
 Build one phase at a time. Each phase ends with a working, testable result and a stop for approval.
 
 ## Phase 0 — Spec & setup
-- [ ] Finalise `docs/EVENTS.md` with PlexAi developers (API endpoints, webhook events, signature header, staging env)
-- [ ] Decide payment provider (Stripe or GHL Payments)
+- [ ] Finalise `docs/EVENTS.md` with PlexAi developers (API endpoints, webhook events, signature header, staging env) — proposal v1 written, awaiting PlexAi review
+- [x] Decide payment provider (Stripe or GHL Payments) → **Stripe**
 - [ ] Railway project + middleware Postgres created
-- [ ] `.env` filled with test credentials
+- [ ] `.env` filled with test credentials — middleware-owned secrets generated; GHL / PlexAi / Stripe test keys pending
 
 **Done when:** spec agreed; `npm install` and `npm run db:migrate` work locally.
 
