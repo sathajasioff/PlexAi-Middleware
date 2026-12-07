@@ -20,13 +20,15 @@ export const baseEnv = {
 /** For services with an HTTP listener (gateway, admin-api, optional worker health endpoint). */
 export const httpEnv = {
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  HOST: z.string().default('0.0.0.0'),
 };
 
 /** Secrets used to verify incoming webhooks (gateway). */
 export const webhookSecretsEnv = {
   GHL_WEBHOOK_SECRET: nonEmpty,
   PLEXAI_WEBHOOK_SECRET: nonEmpty,
-  STRIPE_WEBHOOK_SECRET: nonEmpty,
+  /** Optional: without it, /webhooks/payments answers 503 (not configured). */
+  STRIPE_WEBHOOK_SECRET: nonEmpty.optional(),
 };
 
 export const ghlEnv = {

@@ -67,3 +67,58 @@ describe('AES-256-GCM encryption', () => {
     expect(() => parseEncryptionKey(Buffer.alloc(16).toString('base64'))).toThrow(/32 bytes/);
   });
 });
+
+import { safeEqual, verifyStripeSignature, verifyTimestampedHmac } from './index.js';
+
+describe('safeEqual', () => {
+  it('compares secrets', () => {
+    expect(safeEqual('abc', 'abc')).toBe(true);
+    expect(safeEqual('abc', 'abd')).toBe(false);
+    expect(safeEqual('abc', 'abcd')).toBe(false);
+    expect(safeEqual('', '')).toBe(false);
+    expect(safeEqual(undefined, 'abc')).toBe(false);
+  });
+});
+
+describe('verifyTimestampedHmac (PlexAi)', () => {
+  const secret = 'plexai-secret';
+  const body = '{"id":"evt_1"}';
+  const now = () => 1_767_225_600_000;
+  const ts = '1767225600';
+  const sig = `sha256=${signHmac(`${ts}.${body}`, secret)}`;
+
+  it('accepts a fresh valid signature', () => {
+    expect(verifyTimestampedHmac(body, ts, sig, secret, { now })).toEqual({ ok: true });
+    expect(verifyTimestampedHmac(Buffer.from(body), ts, sig, secret, { now: () => now() + 299_000 })).toEqual({ ok: true });
+  });
+
+  it('rejects stale, missing, malformed and mismatched requests', () => {
+    expect(verifyTimestampedHmac(body, ts, sig, secret, { now: () => now() + 301_000 })).toEqual({ ok: false, reason: 'stale' });
+    expect(verifyTimestampedHmac(body, undefined, sig, secret, { now })).toEqual({ ok: false, reason: 'missing' });
+    expect(verifyTimestampedHmac(body, 'yesterday', sig, secret, { now })).toEqual({ ok: false, reason: 'malformed' });
+    expect(verifyTimestampedHmac(body + ' ', ts, sig, secret, { now })).toEqual({ ok: false, reason: 'mismatch' });
+    // Replaying the body under a new timestamp invalidates the signature.
+    expect(verifyTimestampedHmac(body, '1767225601', sig, secret, { now })).toEqual({ ok: false, reason: 'mismatch' });
+  });
+});
+
+describe('verifyStripeSignature', () => {
+  const secret = 'whsec_test';
+  const body = '{"id":"evt_1","type":"checkout.session.completed"}';
+  const t = '1767225600';
+  const now = () => 1_767_225_600_000;
+  const v1 = signHmac(`${t}.${body}`, secret);
+
+  it('accepts a valid header, including during secret rotation', () => {
+    expect(verifyStripeSignature(body, `t=${t},v1=${v1}`, secret, { now })).toEqual({ ok: true });
+    expect(verifyStripeSignature(body, `t=${t},v1=${'0'.repeat(64)},v1=${v1},v0=abc`, secret, { now })).toEqual({ ok: true });
+  });
+
+  it('rejects bad headers', () => {
+    expect(verifyStripeSignature(body, `t=${t},v1=${v1}`, 'whsec_other', { now })).toEqual({ ok: false, reason: 'mismatch' });
+    expect(verifyStripeSignature(body, `v1=${v1}`, secret, { now })).toEqual({ ok: false, reason: 'malformed' });
+    expect(verifyStripeSignature(body, `t=${t}`, secret, { now })).toEqual({ ok: false, reason: 'malformed' });
+    expect(verifyStripeSignature(body, `t=${t},v1=${v1}`, secret, { now: () => now() + 600_000 })).toEqual({ ok: false, reason: 'stale' });
+    expect(verifyStripeSignature(body, undefined, secret, { now })).toEqual({ ok: false, reason: 'missing' });
+  });
+});

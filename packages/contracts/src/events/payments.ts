@@ -8,6 +8,26 @@ import { CurrencySchema, EmailSchema, NonEmptyString, PlanSchema } from '../comm
 // Decision (Phase 0): Stripe is the payment provider. `amount` is in minor units (cents), as
 // Stripe reports it. `provider` stays an enum so another adapter can be added later.
 
+/**
+ * Raw Stripe webhook event types the gateway accepts (docs/EVENTS.md §3.2). Others are
+ * acknowledged and ignored. Billing normalizes accepted events into the schemas below (Phase 4).
+ */
+export const STRIPE_EVENT_TYPES = [
+  'checkout.session.completed',
+  'invoice.paid',
+  'invoice.payment_failed',
+  'payment_intent.payment_failed',
+  'charge.refunded',
+] as const;
+export type StripeEventType = (typeof STRIPE_EVENT_TYPES)[number];
+
+/** Minimal shape of a raw Stripe event, enough for the gateway to store and route it. */
+export const StripeWebhookEnvelopeSchema = z.looseObject({
+  id: z.string().startsWith('evt_'),
+  type: NonEmptyString,
+  object: z.literal('event'),
+});
+
 export const PaymentProviderSchema = z.enum(['stripe']);
 export type PaymentProvider = z.infer<typeof PaymentProviderSchema>;
 

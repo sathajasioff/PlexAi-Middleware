@@ -1,9 +1,13 @@
-import { PgBoss, type SendOptions, type WorkOptions } from 'pg-boss';
+import { PgBoss, type ConnectionOptions, type SendOptions, type WorkOptions } from 'pg-boss';
 import type { z } from 'zod';
 import { withLogContext, type Logger } from '@plexai-mw/logger';
 import type { QueueDef } from './policy.js';
 
-export type PublishOptions = Pick<SendOptions, 'id' | 'singletonKey' | 'startAfter' | 'priority'>;
+/**
+ * `db` enqueues inside an existing transaction (use `fromPrisma(tx)`), so the job is only created
+ * if the transaction commits. Queues must already exist (`start([...])`) when using `db`.
+ */
+export type PublishOptions = Pick<SendOptions, 'id' | 'singletonKey' | 'startAfter' | 'priority'> & ConnectionOptions;
 
 export interface JobContext {
   jobId: string;
@@ -87,7 +91,8 @@ export class QueueClient {
   ): Promise<string | null> {
     const parsed = q.schema.safeParse(data);
     if (!parsed.success) throw new InvalidJobPayloadError(q.name, parsed.error.issues);
-    await this.ensureQueue(q);
+    if (!options.db) await this.ensureQueue(q);
+    else if (!this.ready.has(q.name)) throw new Error(`Queue "${q.name}" must be started before a transactional publish`);
     const id = await this.boss.send(q.name, parsed.data as object, options);
     this.log.debug({ queue: q.name, jobId: id, eventId: eventIdOf(parsed.data) }, 'job published');
     return id;

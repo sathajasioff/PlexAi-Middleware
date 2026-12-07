@@ -9,6 +9,7 @@ export const QUEUES = {
   ghlUpsertContact: defineQueue('ghl.upsertContact', JobSchemas['ghl.upsertContact'], { retryLimit: 8 }),
   ghlApplyTags: defineQueue('ghl.applyTags', JobSchemas['ghl.applyTags'], { retryLimit: 8 }),
   ghlUpdatePipeline: defineQueue('ghl.updatePipeline', JobSchemas['ghl.updatePipeline'], { retryLimit: 8 }),
+  ghlHandlePlexaiEvent: defineQueue('ghl.handlePlexaiEvent', JobSchemas['ghl.handlePlexaiEvent'], { retryLimit: 8 }),
   ghlUpdateCustomFields: defineQueue('ghl.updateCustomFields', JobSchemas['ghl.updateCustomFields'], {
     retryLimit: 8,
   }),

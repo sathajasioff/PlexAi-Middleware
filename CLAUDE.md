@@ -50,6 +50,7 @@ npm run dev:gateway        # one service; dev:<service> for others
 npm run build
 npm test                   # unit tests; DB integration tests run when DATABASE_URL is set
 npm run check:phase1       # Phase 1 "Done when" check (publish -> worker -> retry)
+npm run webhook:test -- ghl   # send a signed test webhook to the local gateway (ghl|plexai|stripe [--forged])
 ```
 
 ## How to work in this repo

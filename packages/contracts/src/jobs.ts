@@ -38,6 +38,8 @@ export const JobSchemas = {
     ...contactRef,
     stage: NonEmptyString,
   }),
+  /** Apply a PlexAi webhook event to GHL (tags / pipeline / fields via `FieldMapping`). */
+  'ghl.handlePlexaiEvent': z.object({ ...eventRef }),
   'ghl.updateCustomFields': z.object({
     ...eventRef,
     ...contactRef,

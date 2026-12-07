@@ -21,10 +21,10 @@ Build one phase at a time. Each phase ends with a working, testable result and a
 **Done when:** a script publishes a job, a dummy worker processes it, and a forced failure is retried.
 
 ## Phase 2 — Gateway
-- [ ] `/health`, `/webhooks/ghl`, `/webhooks/plexai`, `/webhooks/payments`
-- [ ] Signature verification per source
-- [ ] Save to `Event`, reject duplicates (`externalId`), enqueue, respond 200 fast
-- [ ] Rate limiting
+- [x] `/health`, `/webhooks/ghl`, `/webhooks/plexai`, `/webhooks/payments`
+- [x] Signature verification per source
+- [x] Save to `Event`, reject duplicates (`externalId`), enqueue, respond 200 fast
+- [x] Rate limiting
 
 **Done when:** a real GHL workflow webhook lands in `Event`; unsigned/fake requests are rejected.
 

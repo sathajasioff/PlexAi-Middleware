@@ -6,13 +6,18 @@
   "scripts": {
     "dev": "tsx watch --env-file=../../.env src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "vitest run --root ../.. services/gateway"
   },
   "dependencies": {
+    "@fastify/rate-limit": "^11.3.0",
     "@plexai-mw/config": "*",
-    "@plexai-mw/logger": "*",
+    "@plexai-mw/contracts": "*",
     "@plexai-mw/db": "*",
+    "@plexai-mw/logger": "*",
     "@plexai-mw/queue": "*",
-    "@plexai-mw/contracts": "*"
+    "fastify": "^5.12.8",
+    "@plexai-mw/security": "*",
+    "zod": "^4.6.7"
   }
 }
