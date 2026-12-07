@@ -9,6 +9,7 @@
     "apps/*"
   ],
   "scripts": {
+    "dev": "npm run build:packages && concurrently -k -n gateway,plexai-sync,ghl-sync,billing,notification,admin-api -c auto \"npm:dev:gateway\" \"npm:dev:plexai-sync\" \"npm:dev:ghl-sync\" \"npm:dev:billing\" \"npm:dev:notification\" \"npm:dev:admin-api\"",
     "build": "npm run build:packages && npm run build:services",
     "build:packages": "npm run build -w @plexai-mw/contracts -w @plexai-mw/config -w @plexai-mw/logger -w @plexai-mw/security -w @plexai-mw/db -w @plexai-mw/queue",
     "build:services": "npm run build -w @plexai-mw/gateway -w @plexai-mw/plexai-sync -w @plexai-mw/ghl-sync -w @plexai-mw/billing -w @plexai-mw/notification -w @plexai-mw/admin-api",
@@ -32,6 +33,7 @@
     "prisma": "^6.19.3",
     "tsx": "^4.23.15",
     "typescript": "^5.9.0",
-    "vitest": "^3.2.0"
+    "vitest": "^3.2.0",
+    "concurrently": "^9.2.5"
   }
 }

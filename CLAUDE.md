@@ -45,7 +45,8 @@ cp .env.example .env
 docker compose up postgres -d
 npm install
 npm run db:migrate
-npm run dev:gateway        # dev:<service> for others
+npm run dev                # build packages, run all backend services (watch mode)
+npm run dev:gateway        # one service; dev:<service> for others
 npm run build
 npm test                   # unit tests; DB integration tests run when DATABASE_URL is set
 npm run check:phase1       # Phase 1 "Done when" check (publish -> worker -> retry)
