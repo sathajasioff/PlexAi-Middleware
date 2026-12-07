@@ -1,0 +1,74 @@
+// Middleware database (Railway Postgres) - NOT PlexAi's database.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Every incoming event, with processing status
+model Event {
+  id          String   @id @default(uuid())
+  externalId  String   @unique // provider event id, for idempotency
+  source      String   // ghl | plexai | stripe | ghl_payments
+  type        String   // e.g. plan.purchased
+  payload     Json
+  status      String   @default("pending") // pending | processing | done | failed
+  attempts    Int      @default(0)
+  lastError   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Links PlexAi users to GHL contacts (prevents duplicates)
+model ContactMap {
+  id            String   @id @default(uuid())
+  plexaiUserId  String?  @unique
+  ghlContactId  String?  @unique
+  email         String   @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// Subscription state (billing service is the owner)
+model Subscription {
+  id            String    @id @default(uuid())
+  email         String
+  plexaiUserId  String?
+  plan          String    // 6_months | 1_year
+  status        String    // pending_payment | active | expired | cancelled
+  startsAt      DateTime?
+  endsAt        DateTime?
+  provider      String?   // stripe | ghl_payments
+  providerRef   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// External connections - secrets stored encrypted
+model Connection {
+  id              String   @id @default(uuid())
+  kind            String   // ghl | plexai | stripe
+  locationId      String?  // GHL location (sub-account)
+  encryptedSecret String
+  status          String   @default("connected")
+  updatedAt       DateTime @updatedAt
+}
+
+// PlexAi field -> GHL field / tag mapping
+model FieldMapping {
+  id          String @id @default(uuid())
+  sourceField String
+  targetType  String // custom_field | tag | pipeline_stage
+  targetValue String
+}
+
+model AdminUser {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  role         String   @default("admin")
+  createdAt    DateTime @default(now())
+}

@@ -1,0 +1,26 @@
+{
+  "name": "plexai-middleware",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Middleware connecting PlexAi and GoHighLevel - microservices monorepo",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "dev:gateway": "npm run dev --workspace=@plexai-mw/gateway",
+    "dev:ghl-sync": "npm run dev --workspace=@plexai-mw/ghl-sync",
+    "dev:plexai-sync": "npm run dev --workspace=@plexai-mw/plexai-sync",
+    "dev:billing": "npm run dev --workspace=@plexai-mw/billing",
+    "dev:notification": "npm run dev --workspace=@plexai-mw/notification",
+    "dev:admin-api": "npm run dev --workspace=@plexai-mw/admin-api",
+    "dev:dashboard": "npm run dev --workspace=@plexai-mw/dashboard",
+    "db:migrate": "prisma migrate dev --schema packages/db/prisma/schema.prisma",
+    "db:generate": "prisma generate --schema packages/db/prisma/schema.prisma"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

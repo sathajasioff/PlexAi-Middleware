@@ -1,0 +1,47 @@
+# Local development: Postgres + all services
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: plexai_middleware
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  gateway:
+    build: { context: ., dockerfile: services/gateway/Dockerfile }
+    env_file: .env
+    ports: ["4000:4000"]
+    depends_on: [postgres]
+
+  admin-api:
+    build: { context: ., dockerfile: services/admin-api/Dockerfile }
+    env_file: .env
+    ports: ["4100:4100"]
+    depends_on: [postgres]
+
+  ghl-sync:
+    build: { context: ., dockerfile: services/ghl-sync/Dockerfile }
+    env_file: .env
+    depends_on: [postgres]
+
+  plexai-sync:
+    build: { context: ., dockerfile: services/plexai-sync/Dockerfile }
+    env_file: .env
+    depends_on: [postgres]
+
+  billing:
+    build: { context: ., dockerfile: services/billing/Dockerfile }
+    env_file: .env
+    depends_on: [postgres]
+
+  notification:
+    build: { context: ., dockerfile: services/notification/Dockerfile }
+    env_file: .env
+    depends_on: [postgres]
+
+volumes:
+  pgdata:
