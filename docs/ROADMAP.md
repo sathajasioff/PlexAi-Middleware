@@ -11,12 +11,12 @@ Build one phase at a time. Each phase ends with a working, testable result and a
 **Done when:** spec agreed; `npm install` and `npm run db:migrate` work locally.
 
 ## Phase 1 — Shared foundation
-- [ ] `packages/config` — zod-validated env
-- [ ] `packages/logger` — pino with `eventId` correlation
-- [ ] `packages/db` — Prisma client + first migration
-- [ ] `packages/security` — HMAC verify (constant-time), AES-256-GCM encrypt/decrypt
-- [ ] `packages/queue` — pg-boss publish/subscribe, queue names, retry + backoff policy
-- [ ] `packages/contracts` — zod schemas for all events in `docs/EVENTS.md`
+- [x] `packages/config` — zod-validated env
+- [x] `packages/logger` — pino with `eventId` correlation
+- [x] `packages/db` — Prisma client + first migration
+- [x] `packages/security` — HMAC verify (constant-time), AES-256-GCM encrypt/decrypt
+- [x] `packages/queue` — pg-boss publish/subscribe, queue names, retry + backoff policy
+- [x] `packages/contracts` — zod schemas for all events in `docs/EVENTS.md`
 
 **Done when:** a script publishes a job, a dummy worker processes it, and a forced failure is retried.
 

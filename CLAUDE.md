@@ -9,7 +9,7 @@ Middleware connecting **PlexAi** (Ciftron's SaaS for real estate investors, host
 The PlexAi backend and database are owned by separate developers. **This repo never connects to PlexAi's database.** It talks to PlexAi only through its API (API key) and its webhooks (HMAC secret). The agreed contract is in `docs/EVENTS.md`.
 
 ## Stack
-- Node.js 20, TypeScript, npm workspaces monorepo
+- Node.js 22 LTS (>=22.12, required by pg-boss 12), TypeScript, npm workspaces monorepo
 - Postgres (separate Railway Postgres for the middleware), Prisma (`packages/db/prisma/schema.prisma`)
 - Queue: pg-boss on the same Postgres
 - HTTP: Fastify (gateway, admin-api)
@@ -47,6 +47,8 @@ npm install
 npm run db:migrate
 npm run dev:gateway        # dev:<service> for others
 npm run build
+npm test                   # unit tests; DB integration tests run when DATABASE_URL is set
+npm run check:phase1       # Phase 1 "Done when" check (publish -> worker -> retry)
 ```
 
 ## How to work in this repo

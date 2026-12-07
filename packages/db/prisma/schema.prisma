@@ -20,6 +20,9 @@ model Event {
   lastError   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([source, type])
 }
 
 // Links PlexAi users to GHL contacts (prevents duplicates)
@@ -45,6 +48,9 @@ model Subscription {
   providerRef   String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+
+  @@index([email])
+  @@index([status, endsAt])
 }
 
 // External connections - secrets stored encrypted

@@ -9,7 +9,11 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build:packages && npm run build:services",
+    "build:packages": "npm run build -w @plexai-mw/contracts -w @plexai-mw/config -w @plexai-mw/logger -w @plexai-mw/security -w @plexai-mw/db -w @plexai-mw/queue",
+    "build:services": "npm run build -w @plexai-mw/gateway -w @plexai-mw/plexai-sync -w @plexai-mw/ghl-sync -w @plexai-mw/billing -w @plexai-mw/notification -w @plexai-mw/admin-api",
+    "test": "vitest run",
+    "check:phase1": "npm run build:packages && tsx --env-file=.env scripts/phase1-check.ts",
     "dev:gateway": "npm run dev --workspace=@plexai-mw/gateway",
     "dev:ghl-sync": "npm run dev --workspace=@plexai-mw/ghl-sync",
     "dev:plexai-sync": "npm run dev --workspace=@plexai-mw/plexai-sync",
@@ -21,6 +25,13 @@
     "db:generate": "prisma generate --schema packages/db/prisma/schema.prisma"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
+  },
+  "devDependencies": {
+    "@types/node": "^22.12.0",
+    "prisma": "^6.19.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
   }
 }
