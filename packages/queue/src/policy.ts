@@ -12,6 +12,11 @@ export interface RetryPolicy {
   retryDelayMax: number;
   /** How long one attempt may run before it is treated as failed and retried. */
   expireInSeconds: number;
+  /**
+   * How long finished jobs (completed and failed) are kept. Failed jobs can be retried from the
+   * dashboard for this long.
+   */
+  deleteAfterSeconds: number;
 }
 
 /**
@@ -25,6 +30,7 @@ export const DEFAULT_RETRY_POLICY: RetryPolicy = {
   retryBackoff: true,
   retryDelayMax: 600,
   expireInSeconds: 300,
+  deleteAfterSeconds: 30 * 24 * 3600,
 };
 
 export interface QueueDef<S extends z.ZodType = z.ZodType> {

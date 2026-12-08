@@ -16,7 +16,7 @@
 2. `plexai-sync` creates the PlexAi user (status `pending_payment`), links it in `ContactMap` and enqueues the GHL tag / pipeline / custom-field jobs (one transaction); `ghl-sync` applies them, rate-limited
 3. Payment provider webhook → `gateway` → `billing.verifyPayment`
 4. `billing` re-fetches the object from Stripe and checks it is paid → records the paid period in `Subscription` (plan from the Stripe Price id, dates computed by billing) → enqueues `plexai.activatePlan` and `ghl.applyTags` / `ghl.updatePipeline` / `ghl.updateCustomFields`. A cron sweep expires ended periods
-5. Every job keeps its `Event` up to date (`processing` → `done`, attempts, redacted last error). A job still failing on its 3rd attempt raises a warning; failing after max retries (or at once, when retrying can't help, e.g. a 4xx) marks the event `failed` and raises a critical `notification.sendAlert` → Slack / email; a job that succeeds after a warning sends a recovery notice. Alerts are throttled per queue. Failed events show in the dashboard with Retry (Phase 6)
+5. Every job keeps its `Event` up to date (`processing` → `done`, attempts, redacted last error). A job still failing on its 3rd attempt raises a warning; failing after max retries (or at once, when retrying can't help, e.g. a 4xx) marks the event `failed` and raises a critical `notification.sendAlert` → Slack / email; a job that succeeds after a warning sends a recovery notice. Alerts are throttled per queue. Failed events show in the dashboard with their failure reason per job; Retry re-queues only the failed jobs (pg-boss keeps finished jobs 30 days)
 
 ## Deployment (Railway)
 

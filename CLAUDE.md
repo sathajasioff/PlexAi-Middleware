@@ -53,6 +53,9 @@ npm run check:phase1       # Phase 1 "Done when" check (publish -> worker -> ret
 npm run check:phase3       # Phase 3 local end-to-end: GHL signup -> PlexAi user -> GHL tags (mock APIs)
 npm run check:phase4       # Phase 4 local end-to-end: payment -> plan + dates; unpaid never activates (mock APIs)
 npm run check:phase5       # Phase 5 local end-to-end: PlexAi off -> retries -> alert; back on -> recovery (~2 min, mock APIs)
+npm run check:phase6       # Phase 6 local end-to-end: find a user's events, see the failure reason, retry (admin-api over HTTP)
+npm run admin:create -- <email>   # create a dashboard admin / reset its password (prompts for the password)
+npm run dev:dashboard      # dashboard on http://localhost:5173 (needs admin-api running: npm run dev)
 npm run webhook:test -- ghl   # send a signed test webhook to the local gateway (ghl|plexai|stripe [--forged])
 ```
 

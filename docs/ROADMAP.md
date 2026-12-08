@@ -53,10 +53,11 @@ Build one phase at a time. Each phase ends with a working, testable result and a
 — local rehearsal passes (`npm run check:phase5`: real gateway/queue/workers/notification, real retry delays, mock PlexAi/GHL/Slack); run against PlexAi staging + a real Slack webhook pending credentials.
 
 ## Phase 6 — Admin API & dashboard
-- [ ] `admin-api` — auth, events list/filter, retry, connections, mappings, stats
-- [ ] `dashboard` — Login, Overview, Events (Retry), Connections, Mappings, Settings; EN/FR
+- [x] `admin-api` — auth, events list/filter, retry, connections, mappings, stats (connections + mappings read-only, decided in Phase 6)
+- [x] `dashboard` — Login, Overview, Events (Retry), Connections, Mappings, Settings; EN/FR
 
 **Done when:** any user's events can be found, failure reason seen, and retried from the dashboard.
+— local rehearsal passes (`npm run check:phase6`: admin-api over HTTP as the dashboard calls it, real gateway/queue/workers, mock PlexAi/GHL); dashboard pages checked in a browser (EN + FR, incl. Retry). Staging run pending credentials.
 
 ## Phase 7 — Hardening & launch
 - [ ] Load test (burst of hundreds of signups), confirm GHL limits hold

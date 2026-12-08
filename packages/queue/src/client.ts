@@ -1,4 +1,4 @@
-import { PgBoss, type ConnectionOptions, type SendOptions, type WorkOptions } from 'pg-boss';
+import { PgBoss, type ConnectionOptions, type JobResult, type SendOptions, type WorkOptions } from 'pg-boss';
 import type { z } from 'zod';
 import { withLogContext, type Logger } from '@plexai-mw/logger';
 import { describeError, isPermanentError } from './errors.js';
@@ -41,6 +41,9 @@ export class InvalidJobPayloadError extends Error {
   }
 }
 
+/** Postgres schema pg-boss uses unless `schema` is given (read directly by the admin API). */
+export const DEFAULT_PGBOSS_SCHEMA = 'pgboss';
+
 export interface QueueClientOptions {
   connectionString: string;
   logger: Logger;
@@ -48,6 +51,14 @@ export interface QueueClientOptions {
   schema?: string;
   /** Event status tracking and failure alerts for subscribed queues (workers turn this on). */
   monitoring?: MonitoringOptions;
+}
+
+/** Stored as a failed job's `output` (pg-boss), read by the admin API. */
+export interface JobFailureOutput {
+  error: string;
+  permanent: boolean;
+  /** Which attempt this was (1-based); pg-boss's retry_count can't tell after a manual retry. */
+  attempt: number;
 }
 
 type Outcome = { kind: 'success' } | { kind: 'failure'; err: unknown; final: boolean; permanent: boolean };
@@ -71,7 +82,7 @@ export class QueueClient {
   constructor(options: QueueClientOptions) {
     this.log = options.logger.child({ component: 'queue' });
     this.monitoring = options.monitoring ?? {};
-    this.boss = new PgBoss({ connectionString: options.connectionString, schema: options.schema ?? 'pgboss' });
+    this.boss = new PgBoss({ connectionString: options.connectionString, schema: options.schema ?? DEFAULT_PGBOSS_SCHEMA });
     this.boss.on('error', (err) => this.log.error({ err }, 'pg-boss error'));
   }
 
@@ -133,13 +144,19 @@ export class QueueClient {
     options: SubscribeOptions = {},
   ): Promise<string> {
     await this.ensureQueue(q);
-    const workOptions: WorkOptions = {
+    // perJobResults: each job is settled explicitly, so a permanent error can fail the job for good
+    // (no retries) while still leaving it `failed` in pg-boss, where the admin Retry can find it.
+    // includeMetadata: the job's own retryLimit (a manual retry raises it by one).
+    const workOptions = {
       batchSize: 1,
       localConcurrency: options.concurrency ?? 1,
       pollingIntervalSeconds: options.pollingIntervalSeconds ?? 2,
-    };
+      perJobResults: true,
+      includeMetadata: true,
+    } as const satisfies WorkOptions;
 
-    return this.boss.work<unknown>(q.name, workOptions, async (jobs) => {
+    return this.boss.work<unknown, unknown, typeof workOptions>(q.name, workOptions, async (jobs) => {
+      const results: JobResult[] = [];
       for (const job of jobs) {
         const context = {
           queue: q.name,
@@ -147,7 +164,7 @@ export class QueueClient {
           attempt: job.retryCount + 1,
           eventId: eventIdOf(job.data),
         };
-        await withLogContext(context, async () => {
+        const result = await withLogContext(context, async (): Promise<JobResult> => {
           const started = Date.now();
           const eventId = context.eventId;
           if (q.monitored && eventId) await this.quietly('mark event processing', () => this.monitoring.events?.markProcessing(eventId));
@@ -166,7 +183,7 @@ export class QueueClient {
             outcome = { kind: 'success' };
           } catch (err) {
             const permanent = q.monitored && isPermanentError(err);
-            const final = permanent || job.retryCount >= q.policy.retryLimit;
+            const final = permanent || job.retryCount >= job.retryLimit;
             this.log[final ? 'error' : 'warn'](
               { err, ms: Date.now() - started, willRetry: !final, permanent },
               permanent ? 'job failed permanently, not retried' : final ? 'job failed, no retries left' : 'job failed, will retry',
@@ -174,19 +191,23 @@ export class QueueClient {
             outcome = { kind: 'failure', err, final, permanent };
           }
 
-          if (q.monitored) await this.afterAttempt(q, job.retryCount, eventId, outcome);
-          // Rethrow so pg-boss records the failure and retries. A permanent error is swallowed
-          // instead: pg-boss would retry any thrown error, and the Event already says `failed`.
-          if (outcome.kind === 'failure' && !outcome.permanent) throw outcome.err;
+          if (q.monitored) await this.afterAttempt(q, job.retryCount, job.retryLimit, eventId, outcome);
+          if (outcome.kind === 'success') return { id: job.id, status: 'completed' };
+          // The redacted error is kept as the job's output (shown per job in the dashboard).
+          // `deadletter` = fail now, skipping the remaining retries.
+          const output: JobFailureOutput = { error: describeError(outcome.err), permanent: outcome.permanent, attempt: job.retryCount + 1 };
+          return { id: job.id, status: outcome.permanent ? 'deadletter' : 'failed', output };
         });
+        results.push(result);
       }
+      return results;
     });
   }
 
-  private async afterAttempt(q: QueueDef, retryCount: number, eventId: string | undefined, outcome: Outcome) {
+  private async afterAttempt(q: QueueDef, retryCount: number, retryLimit: number, eventId: string | undefined, outcome: Outcome) {
     const { events, alerts } = this.monitoring;
     const attempt = retryCount + 1;
-    const of = `${attempt} of ${q.policy.retryLimit + 1}`;
+    const of = `${attempt} of ${retryLimit + 1}`;
     const ref = eventId ? `Event ${eventId}, attempt ${of}.` : `Attempt ${of}.`;
     const warnAfter = alerts?.warnAfterAttempts ?? DEFAULT_WARN_AFTER_ATTEMPTS;
 

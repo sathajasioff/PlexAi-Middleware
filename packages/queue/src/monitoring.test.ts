@@ -110,5 +110,23 @@ describe.skipIf(!process.env.DATABASE_URL)('monitoring against Postgres', () => 
     expect(attempts.get(eventId)).toBe(1);
     expect(seen).toEqual([['processing'], ['failure', 'PermanentJobError: ContactMap conflict for [email]', true]]);
     expect(alertsFor(eventId)).toEqual([`critical:failed:${q.name}`]);
+
+    // Left `failed` in pg-boss with the redacted error, so the dashboard can show and retry it.
+    const [job] = await client.boss.findJobs(q.name, { data: { eventId } });
+    expect(job).toMatchObject({ state: 'failed', output: { error: 'PermanentJobError: ContactMap conflict for [email]', permanent: true, attempt: 1 } });
+  });
+
+  it('a failed job can be retried once more (manual retry)', async () => {
+    const eventId = randomUUID();
+    await client.publish(q, { eventId, mode: 'down', failFirst: 3 }); // fails 3 attempts, would pass on the 4th
+    await settled(eventId, (c) => c[0] === 'failure' && c[2] === true);
+    const [failed] = await client.boss.findJobs(q.name, { data: { eventId } });
+    expect(failed?.state).toBe('failed');
+
+    await client.boss.retry(q.name, failed!.id);
+    await settled(eventId, (c) => c[0] === 'done');
+    expect(attempts.get(eventId)).toBe(4);
+    const [after] = await client.boss.findJobs(q.name, { data: { eventId } });
+    expect(after?.state).toBe('completed');
   });
 });

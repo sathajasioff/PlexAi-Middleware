@@ -63,7 +63,9 @@ model Subscription {
   @@index([paymentRef])
 }
 
-// External connections - secrets stored encrypted
+// External connections - secrets stored encrypted.
+// Not used yet: API keys are env vars per service and the dashboard's Connections page is read-only
+// (decided in Phase 6). Kept for a later move to dashboard-managed credentials.
 model Connection {
   id              String   @id @default(uuid())
   kind            String   // ghl | plexai | stripe
@@ -73,7 +75,9 @@ model Connection {
   updatedAt       DateTime @updatedAt
 }
 
-// PlexAi field -> GHL field / tag mapping
+// PlexAi field -> GHL field / tag mapping.
+// Not used yet: names are constants in packages/contracts/src/ghlLabels.ts, shown read-only in the
+// dashboard (decided in Phase 6). Kept for later editable overrides.
 model FieldMapping {
   id          String @id @default(uuid())
   sourceField String

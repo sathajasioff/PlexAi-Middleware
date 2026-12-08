@@ -30,5 +30,6 @@ const queue = new QueueClient({
 For every job with an `eventId` on a monitored queue (all but `notification.sendAlert`):
 - `Event.status`: `pending/done → processing` on each attempt (`attempts + 1`), `→ done` on success, `→ failed` on the final failure. `failed` is sticky. `lastError` is a redacted one-liner (`describeError`: no emails, no query strings, no bodies).
 - Errors with `retryable === false` (`PermanentJobError`, `ApiError` 4xx, `ContactConflictError`, `PaymentMappingError`, `InvalidJobPayloadError`) stop at once: no retries, event `failed`.
+- Every job is settled explicitly (pg-boss `perJobResults`): a failed attempt stores `{error, permanent, attempt}` as the job's output, and a job that gives up stays `failed` in pg-boss for 30 days (`deleteAfterSeconds`), where admin-api's Retry finds it (`boss.retry`).
 - Alerts (`notification.sendAlert`, throttled per kind + queue with pg-boss `singletonSeconds`): **warning** when the Nth attempt fails, **critical** on the final failure, **info** when a job that warned later succeeds.
 - Monitoring never changes a job's outcome: if a status write or alert publish fails it is only logged.
