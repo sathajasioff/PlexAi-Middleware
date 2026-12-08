@@ -38,11 +38,12 @@ Build one phase at a time. Each phase ends with a working, testable result and a
 — local rehearsal passes (`npm run check:phase3`: real gateway, queue, workers and clients against mock PlexAi/GHL APIs); staging run pending PlexAi staging API + GHL test credentials.
 
 ## Phase 4 — Billing
-- [ ] Payment provider adapter(s)
-- [ ] `verifyPayment` → update `Subscription` → enqueue `plexai.activatePlan` + GHL tag/pipeline jobs
-- [ ] Renewal + scheduled expiry jobs
+- [x] Payment provider adapter(s) — Stripe (re-fetches every object; plan from Price id)
+- [x] `verifyPayment` → update `Subscription` → enqueue `plexai.activatePlan` + GHL tag/pipeline jobs
+- [x] Renewal + scheduled expiry jobs (also: full refund → suspend, failed payment → GHL tag)
 
 **Done when:** a test payment activates the correct plan with correct dates; an unpaid form never activates anything.
+— local rehearsal passes (`npm run check:phase4`: real gateway/queue/workers, mock Stripe/PlexAi/GHL); run with Stripe test mode + PlexAi staging pending credentials.
 
 ## Phase 5 — Failures & alerts
 - [ ] Mark events `failed` after max retries

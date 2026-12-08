@@ -13,11 +13,28 @@ export const GHL_TAGS = {
   renewed: 'plexai - renewed',
   expired: 'plexai - expired',
   cancelled: 'plexai - cancelled',
+  /** Verified payment: one tag per plan. */
+  customer: (plan: '6_months' | '1_year') => (plan === '1_year' ? 'plexai - customer 1 year' : 'plexai - customer 6 months'),
+  paymentFailed: 'plexai - payment failed',
+  refunded: 'plexai - refunded',
 } as const;
+
+/** Every tag that describes the current plan state; cleared when the state changes. */
+export const GHL_PLAN_STATE_TAGS = [
+  GHL_TAGS.pendingPayment,
+  GHL_TAGS.customer('6_months'),
+  GHL_TAGS.customer('1_year'),
+  GHL_TAGS.expired,
+  GHL_TAGS.cancelled,
+  GHL_TAGS.paymentFailed,
+  GHL_TAGS.refunded,
+] as const;
 
 /** Stage names in the pipeline set by `GHL_PIPELINE_ID` (matched case-insensitively). */
 export const GHL_STAGES = {
   pendingPayment: 'Pending Payment',
+  customer: 'Customer',
+  expired: 'Expired',
 } as const;
 
 /** Contact custom field keys. */

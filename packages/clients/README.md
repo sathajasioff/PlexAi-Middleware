@@ -6,6 +6,7 @@ Typed HTTP clients for the external APIs. Built on the global `fetch` (Node 22).
 |---|---|---|
 | `PlexaiClient` | PlexAi REST, endpoints from `docs/EVENTS.md` §2 (proposal) | `Bearer PLEXAI_API_KEY` |
 | `GhlClient` | GHL API v2 (`Version: 2021-07-28`) | `Bearer <token>` from a token provider |
+| `StripeClient` | Stripe API, read-only, version pinned `2024-06-20` | `Bearer STRIPE_SECRET_KEY` |
 
 Shared behaviour (`http.ts`):
 - per-attempt timeout (15 s default), combined with the job's abort signal

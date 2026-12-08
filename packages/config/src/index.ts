@@ -44,6 +44,11 @@ export const plexaiEnv = {
 
 export const stripeEnv = {
   STRIPE_SECRET_KEY: nonEmpty,
+  /** Override only for tests / mocks. */
+  STRIPE_API_BASE_URL: z.url().default('https://api.stripe.com/v1'),
+  /** One Stripe Price per plan: the plan is read from the paid Price, never from form data. */
+  STRIPE_PRICE_6_MONTHS: nonEmpty,
+  STRIPE_PRICE_1_YEAR: nonEmpty,
 };
 
 /** AES-256-GCM key for stored credentials: 32 random bytes, base64-encoded. */

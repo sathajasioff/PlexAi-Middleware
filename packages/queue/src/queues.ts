@@ -23,6 +23,7 @@ export const QUEUES = {
   billingVerifyPayment: defineQueue('billing.verifyPayment', JobSchemas['billing.verifyPayment']),
   billingHandleRenewal: defineQueue('billing.handleRenewal', JobSchemas['billing.handleRenewal']),
   billingHandleExpiry: defineQueue('billing.handleExpiry', JobSchemas['billing.handleExpiry']),
+  billingExpirySweep: defineQueue('billing.expirySweep', JobSchemas['billing.expirySweep'], { retryLimit: 1 }),
 
   // notification: alerts are time-sensitive; fewer, quicker retries.
   notificationSendAlert: defineQueue('notification.sendAlert', JobSchemas['notification.sendAlert'], {

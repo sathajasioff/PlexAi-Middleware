@@ -98,6 +98,19 @@ export class QueueClient {
     return id;
   }
 
+  /**
+   * Run `q` on a cron schedule (UTC unless `tz`). Stored in Postgres: one schedule per queue, kept
+   * by whichever instance is running, so calling this on every boot is safe and replicas don't
+   * double-fire.
+   */
+  async schedule<S extends z.ZodType>(q: QueueDef<S>, cron: string, data: z.input<S>, options: { tz?: string } = {}): Promise<void> {
+    const parsed = q.schema.safeParse(data);
+    if (!parsed.success) throw new InvalidJobPayloadError(q.name, parsed.error.issues);
+    await this.ensureQueue(q);
+    await this.boss.schedule(q.name, cron, parsed.data as object, options.tz ? { tz: options.tz } : {});
+    this.log.info({ queue: q.name, cron }, 'schedule set');
+  }
+
   /** Process jobs from `q`. A thrown error fails the attempt and pg-boss retries per the policy. */
   async subscribe<S extends z.ZodType>(
     q: QueueDef<S>,

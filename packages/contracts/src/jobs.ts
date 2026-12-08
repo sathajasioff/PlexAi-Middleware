@@ -67,12 +67,16 @@ export const JobSchemas = {
     plan: PlanSchema,
     startsAt: IsoDateTimeSchema,
     endsAt: IsoDateTimeSchema,
+    /** Provider payment id (Stripe PaymentIntent / Invoice), passed to PlexAi for its records. */
+    paymentRef: NonEmptyString.optional(),
   }),
 
   // --- billing --------------------------------------------------------------
   'billing.verifyPayment': z.object({ ...eventRef }),
   'billing.handleRenewal': z.object({ ...eventRef }),
   'billing.handleExpiry': z.object({ subscriptionId: z.uuid() }),
+  /** Cron (pg-boss schedule): find active periods past `endsAt` and enqueue `billing.handleExpiry`. */
+  'billing.expirySweep': z.object({}),
 
   // --- notification ---------------------------------------------------------
   'notification.sendAlert': z.object({

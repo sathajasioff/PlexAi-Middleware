@@ -7,6 +7,7 @@ import { createLogger } from '@plexai-mw/logger';
 import { QUEUES, QueueClient, type JobContext } from '@plexai-mw/queue';
 import type { PlexaiSyncDeps } from './deps.js';
 import { createUser } from './jobs/createUser.js';
+import { activatePlan } from './jobs/activatePlan.js';
 import { updateStatus } from './jobs/updateStatus.js';
 import { PLEXAI_SYNC_QUEUES } from './worker.js';
 
@@ -21,9 +22,9 @@ function fakePlexai(result: Partial<CreatedUser> = {}) {
       { id: `usr_${randomUUID()}`, status: 'pending_payment', created: true, ...result }
     ),
     updateStatus: async (id, action) => (calls.push(['updateStatus', id, action]), { id, email: 'x', status: 'suspended' }),
-    activatePlan: (async () => {
-      throw new Error('not in phase 3');
-    }) as PlexaiClient['activatePlan'],
+    activatePlan: (async (id: string, input: unknown, opts?: { idempotencyKey?: string }) => (
+      calls.push(['activatePlan', id, input, opts?.idempotencyKey]), { id, email: 'x', status: 'active' }
+    )) as PlexaiClient['activatePlan'],
   };
   return { api, calls };
 }
@@ -126,6 +127,14 @@ describe.skipIf(!process.env.DATABASE_URL)('plexai-sync jobs (against Postgres)'
     await createUser({ prisma, queue, plexai: plexai.api }, data, ctx());
     expect(plexai.calls).toHaveLength(0);
     expect(await findContactByEmail(prisma, data.email)).toMatchObject({ ghlContactId: data.ghlContactId });
+  });
+
+  it('activatePlan sends the period with subscriptionId as Idempotency-Key', async () => {
+    const plexai = fakePlexai();
+    const subscriptionId = randomUUID();
+    const period = { plan: '1_year' as const, startsAt: '2026-01-01T00:00:00Z', endsAt: '2027-01-01T00:00:00Z' };
+    await activatePlan({ prisma, queue, plexai: plexai.api }, { eventId: randomUUID(), subscriptionId, plexaiUserId: 'usr_1', paymentRef: 'pi_1', ...period }, ctx());
+    expect(plexai.calls).toEqual([['activatePlan', 'usr_1', { ...period, subscriptionId, paymentRef: 'pi_1' }, subscriptionId]]);
   });
 
   it('updateStatus calls PATCH /users/:id/status', async () => {

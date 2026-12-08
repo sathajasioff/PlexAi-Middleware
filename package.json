@@ -16,6 +16,7 @@
     "test": "vitest run",
     "check:phase1": "npm run build:packages && tsx --env-file=.env scripts/phase1-check.ts",
     "check:phase3": "npm run build:packages && tsx --env-file=.env scripts/phase3-check.ts",
+    "check:phase4": "npm run build:packages && tsx --env-file=.env scripts/phase4-check.ts",
     "webhook:test": "tsx --env-file=.env scripts/send-test-webhook.ts",
     "dev:gateway": "npm run dev --workspace=@plexai-mw/gateway",
     "dev:ghl-sync": "npm run dev --workspace=@plexai-mw/ghl-sync",

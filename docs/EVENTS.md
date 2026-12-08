@@ -151,6 +151,12 @@ GHL workflow webhooks cannot compute an HMAC. Instead the action sends a static 
 
 The plan comes from the Stripe **Price ID** (one Price per plan, mapped in config), never from form data. The Checkout Session carries `metadata.email` and `metadata.ghlContactId`.
 
+How billing applies them (Phase 4):
+- Each paid period is one `Subscription` row, keyed by the Checkout Session or Invoice id, so a re-delivered event never adds time twice. A payment made while a period is still running starts when it ends.
+- `POST /users/:id/plan` is sent with `subscriptionId` = that row id (also the `Idempotency-Key`). For recurring plans, each renewal is a new `subscriptionId` whose `startsAt` is the previous `endsAt`.
+- Both one-time and recurring plans work (open question 6): `invoice.paid` with `billing_reason = subscription_cycle` is a renewal; the subscription's first invoice is ignored because its Checkout Session already activated it.
+- When a period ends with no next one, billing calls `PATCH /users/:id/status {action: "expire"}`. A full refund calls `{action: "suspend"}`. Partial refunds and failed payments change no access (a failed payment only tags the GHL contact).
+
 ---
 
 ## 4. Staging environment (needed from PlexAi)

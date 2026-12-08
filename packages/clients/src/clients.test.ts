@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, GhlClient, GHL_API_VERSION, PlexaiClient, retryAfterMs, type FetchLike } from './index.js';
+import { ApiError, GhlClient, GHL_API_VERSION, PlexaiClient, retryAfterMs, STRIPE_API_VERSION, StripeClient, stripeId, type FetchLike } from './index.js';
 
 interface Call {
   url: string;
@@ -184,5 +184,21 @@ describe('ApiError', () => {
     const err = new ApiError('plexai', 'POST', '/users', 409, 'exists', false, 'user_exists', { email: 'pii@example.com' });
     expect(err.body).toEqual({ email: 'pii@example.com' });
     expect(JSON.stringify({ ...err })).not.toContain('pii@example.com');
+  });
+});
+
+describe('StripeClient', () => {
+  it('re-fetches a checkout session with line items, pinned API version and secret key', async () => {
+    const f = fakeFetch(json(200, { id: 'cs_1', object: 'checkout.session' }));
+    const c = new StripeClient({ secretKey: 'sk_test_x', fetch: f.fetch, ...noSleep });
+    expect(await c.getCheckoutSession('cs_1')).toMatchObject({ id: 'cs_1' });
+    expect(f.calls[0].url).toBe('https://api.stripe.com/v1/checkout/sessions/cs_1?expand%5B%5D=line_items');
+    expect(f.calls[0].headers).toMatchObject({ Authorization: 'Bearer sk_test_x', 'Stripe-Version': STRIPE_API_VERSION });
+  });
+
+  it('stripeId reads expanded and unexpanded fields', () => {
+    expect(stripeId('pi_1')).toBe('pi_1');
+    expect(stripeId({ id: 'pi_2' })).toBe('pi_2');
+    expect(stripeId(null)).toBeNull();
   });
 });

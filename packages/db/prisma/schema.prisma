@@ -12,7 +12,7 @@ datasource db {
 model Event {
   id          String   @id @default(uuid())
   externalId  String   @unique // provider event id, for idempotency
-  source      String   // ghl | plexai | stripe | ghl_payments
+  source      String   // ghl | plexai | stripe | billing (internal, e.g. plan.expired)
   type        String   // e.g. plan.purchased
   payload     Json
   status      String   @default("pending") // pending | processing | done | failed
@@ -35,22 +35,32 @@ model ContactMap {
   updatedAt     DateTime @updatedAt
 }
 
-// Subscription state (billing service is the owner)
+// Subscription state (billing service is the owner).
+// One row per PAID PERIOD: a first purchase, a one-time re-purchase or a recurring renewal each
+// add a row. A user has access while any `active` row covers now. Rows are only ever created
+// from a payment verified with the provider (CLAUDE.md rule 5).
 model Subscription {
-  id            String    @id @default(uuid())
-  email         String
-  plexaiUserId  String?
-  plan          String    // 6_months | 1_year
-  status        String    // pending_payment | active | expired | cancelled
-  startsAt      DateTime?
-  endsAt        DateTime?
-  provider      String?   // stripe | ghl_payments
-  providerRef   String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                     String    @id @default(uuid())
+  email                  String
+  plexaiUserId           String?   // set when plexai.activatePlan is enqueued
+  plan                   String    // 6_months | 1_year
+  status                 String    // active | expired | refunded
+  startsAt               DateTime?
+  endsAt                 DateTime?
+  provider               String?   // stripe
+  providerRef            String?   // what paid this period: Checkout Session id or Invoice id
+  providerSubscriptionId String?   // Stripe Subscription id (recurring plans), links renewals
+  paymentRef             String?   // Stripe PaymentIntent / Invoice id, to match refunds
+  amount                 Int?      // minor units (cents)
+  currency               String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
+  @@unique([provider, providerRef])
   @@index([email])
   @@index([status, endsAt])
+  @@index([providerSubscriptionId])
+  @@index([paymentRef])
 }
 
 // External connections - secrets stored encrypted

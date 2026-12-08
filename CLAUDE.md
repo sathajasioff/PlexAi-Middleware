@@ -51,6 +51,7 @@ npm run build
 npm test                   # unit tests; DB integration tests run when DATABASE_URL is set
 npm run check:phase1       # Phase 1 "Done when" check (publish -> worker -> retry)
 npm run check:phase3       # Phase 3 local end-to-end: GHL signup -> PlexAi user -> GHL tags (mock APIs)
+npm run check:phase4       # Phase 4 local end-to-end: payment -> plan + dates; unpaid never activates (mock APIs)
 npm run webhook:test -- ghl   # send a signed test webhook to the local gateway (ghl|plexai|stripe [--forged])
 ```
 

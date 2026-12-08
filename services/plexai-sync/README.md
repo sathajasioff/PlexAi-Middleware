@@ -6,7 +6,7 @@ Worker (no HTTP server). Consumes `plexai.*` jobs and calls the PlexAi API.
 |---|---|---|
 | `plexai.createUser` | `POST /users` (status `pending_payment`), links `ContactMap` | `ghl.updateCustomFields` (plexai_user_id, status); if pending: `ghl.applyTags` (pending payment) + `ghl.updatePipeline` (Pending Payment) |
 | `plexai.updateStatus` | `PATCH /users/:id/status` | — |
-| `plexai.activatePlan` | Phase 4 (billing is its only producer) | — |
+| `plexai.activatePlan` | `POST /users/:id/plan` (Idempotency-Key = subscriptionId); billing is its only producer | — |
 
 Idempotent: a user already linked in `ContactMap` is not created again; `Idempotency-Key` = event id;
 a `409` links the existing PlexAi user (an existing paying user is never tagged "pending payment").
