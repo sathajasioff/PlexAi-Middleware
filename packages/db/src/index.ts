@@ -17,3 +17,5 @@ export async function disconnectPrisma(): Promise<void> {
     holder.__plexaiMwPrisma = undefined;
   }
 }
+
+export * from './contactMap.js';

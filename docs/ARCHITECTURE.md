@@ -13,7 +13,7 @@
 ## Main flow: signup → payment → active plan
 
 1. User submits GHL form → GHL workflow webhook → `gateway` stores the `Event` and enqueues `plexai.createUser` (one transaction)
-2. `plexai-sync` creates the PlexAi user (status `pending_payment`) and enqueues the GHL tag/pipeline jobs
+2. `plexai-sync` creates the PlexAi user (status `pending_payment`), links it in `ContactMap` and enqueues the GHL tag / pipeline / custom-field jobs (one transaction); `ghl-sync` applies them, rate-limited
 3. Payment provider webhook → `gateway` → `billing.verifyPayment`
 4. `billing` confirms with the provider → updates `Subscription` → enqueues `plexai.activatePlan` and `ghl.applyTags` / `ghl.updatePipeline`
 5. Failure after max retries → event marked `failed` → `notification.sendAlert` → visible in dashboard with Retry

@@ -14,7 +14,7 @@ export default defineConfig({
   resolve: {
     // Test against package sources, so tests don't need a prior build.
     alias: Object.fromEntries(
-      ['config', 'logger', 'db', 'security', 'queue', 'contracts'].map((n) => [`@plexai-mw/${n}`, pkg(n)]),
+      ['config', 'logger', 'db', 'security', 'queue', 'contracts', 'clients'].map((n) => [`@plexai-mw/${n}`, pkg(n)]),
     ),
   },
   test: {

@@ -29,12 +29,13 @@ Build one phase at a time. Each phase ends with a working, testable result and a
 **Done when:** a real GHL workflow webhook lands in `Event`; unsigned/fake requests are rejected.
 
 ## Phase 3 — Core sync workers
-- [ ] `packages/clients` — GHL v2 client + PlexAi client
-- [ ] `ghl-sync` — upsert contact, tags, pipeline stage, custom fields; rate limiter
-- [ ] `plexai-sync` — create user (`pending_payment`), update status
-- [ ] `ContactMap` dedupe
+- [x] `packages/clients` — GHL v2 client + PlexAi client
+- [x] `ghl-sync` — upsert contact, tags, pipeline stage, custom fields; rate limiter
+- [x] `plexai-sync` — create user (`pending_payment`), update status
+- [x] `ContactMap` dedupe
 
 **Done when:** GHL form signup → PlexAi user created → GHL contact tagged, end to end in staging.
+— local rehearsal passes (`npm run check:phase3`: real gateway, queue, workers and clients against mock PlexAi/GHL APIs); staging run pending PlexAi staging API + GHL test credentials.
 
 ## Phase 4 — Billing
 - [ ] Payment provider adapter(s)

@@ -6,13 +6,16 @@
   "scripts": {
     "dev": "tsx watch --env-file=../../.env src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "vitest run --root ../.. services/ghl-sync"
   },
   "dependencies": {
+    "@plexai-mw/clients": "*",
     "@plexai-mw/config": "*",
-    "@plexai-mw/logger": "*",
+    "@plexai-mw/contracts": "*",
     "@plexai-mw/db": "*",
+    "@plexai-mw/logger": "*",
     "@plexai-mw/queue": "*",
-    "@plexai-mw/contracts": "*"
+    "zod": "^4.6.7"
   }
 }
