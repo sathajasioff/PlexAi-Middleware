@@ -7,4 +7,4 @@ import { loadConfig, baseEnv, ghlEnv } from '@plexai-mw/config';
 const config = loadConfig({ ...baseEnv, ...ghlEnv }); // throws ConfigError listing every problem
 ```
 
-Fragments: `baseEnv`, `httpEnv`, `webhookSecretsEnv`, `ghlEnv`, `plexaiEnv`, `stripeEnv`, `encryptionEnv`, `adminEnv`, `alertsEnv`. Empty values count as unset. Errors never contain values.
+Fragments: `baseEnv`, `httpEnv`, `webhookSecretsEnv`, `ghlEnv`, `plexaiEnv`, `stripeEnv`, `encryptionEnv`, `adminEnv`, `alertsEnv`, `monitoringEnv`. Empty values count as unset. Errors never contain values.

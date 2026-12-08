@@ -46,10 +46,11 @@ Build one phase at a time. Each phase ends with a working, testable result and a
 — local rehearsal passes (`npm run check:phase4`: real gateway/queue/workers, mock Stripe/PlexAi/GHL); run with Stripe test mode + PlexAi staging pending credentials.
 
 ## Phase 5 — Failures & alerts
-- [ ] Mark events `failed` after max retries
-- [ ] `notification` — Slack + email alerts
+- [x] Mark events `failed` after max retries (also: `processing`/`done`, attempts + redacted last error; errors that retrying can't fix fail at once)
+- [x] `notification` — Slack + email alerts (warning while retrying, critical when failed, info on recovery; throttled per queue)
 
 **Done when:** PlexAi staging API turned off → retries → alert; turned back on → recovery.
+— local rehearsal passes (`npm run check:phase5`: real gateway/queue/workers/notification, real retry delays, mock PlexAi/GHL/Slack); run against PlexAi staging + a real Slack webhook pending credentials.
 
 ## Phase 6 — Admin API & dashboard
 - [ ] `admin-api` — auth, events list/filter, retry, connections, mappings, stats

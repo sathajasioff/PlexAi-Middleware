@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { baseEnv, loadConfig, stripeEnv } from '@plexai-mw/config';
+import { baseEnv, monitoringEnv, loadConfig, stripeEnv } from '@plexai-mw/config';
 
 export const billingEnv = {
   ...baseEnv,
+  ...monitoringEnv,
   ...stripeEnv,
   /** How often to look for periods past their end date (pg-boss cron, UTC). */
   EXPIRY_SWEEP_CRON: z.string().min(1).default('*/15 * * * *'),

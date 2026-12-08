@@ -16,8 +16,8 @@ export interface RetryPolicy {
 
 /**
  * Default: 5 retries, 10s -> 20s -> 40s -> ... capped at 10 min. Survives a few minutes of an
- * external API being down. A job that still fails is left in the `failed` state; marking the
- * `Event` failed and alerting is Phase 5.
+ * external API being down. A job that still fails is left in pg-boss's `failed` state, and (when
+ * the worker runs with monitoring) its `Event` is marked `failed` and an alert is sent.
  */
 export const DEFAULT_RETRY_POLICY: RetryPolicy = {
   retryLimit: 5,
@@ -31,12 +31,18 @@ export interface QueueDef<S extends z.ZodType = z.ZodType> {
   readonly name: string;
   readonly schema: S;
   readonly policy: RetryPolicy;
+  /**
+   * Whether jobs on this queue update their `Event` status and raise alerts when they fail.
+   * Off for the alert queue itself: an alert about a failing alert would loop.
+   */
+  readonly monitored: boolean;
 }
 
 export function defineQueue<S extends z.ZodType>(
   name: string,
   schema: S,
   policy: Partial<RetryPolicy> = {},
+  options: { monitored?: boolean } = {},
 ): QueueDef<S> {
-  return Object.freeze({ name, schema, policy: { ...DEFAULT_RETRY_POLICY, ...policy } });
+  return Object.freeze({ name, schema, policy: { ...DEFAULT_RETRY_POLICY, ...policy }, monitored: options.monitored ?? true });
 }

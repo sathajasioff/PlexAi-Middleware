@@ -1,5 +1,5 @@
 import { StripeClient } from '@plexai-mw/clients';
-import { disconnectPrisma, getPrisma } from '@plexai-mw/db';
+import { disconnectPrisma, getPrisma, prismaEventStatusStore } from '@plexai-mw/db';
 import { createLogger } from '@plexai-mw/logger';
 import { QueueClient } from '@plexai-mw/queue';
 import { loadBillingConfig } from './config.js';
@@ -13,7 +13,15 @@ async function main() {
   const config = loadBillingConfig();
   const logger = createLogger('billing', { level: config.LOG_LEVEL });
   const prisma = getPrisma();
-  const queue = new QueueClient({ connectionString: config.DATABASE_URL, logger });
+  const queue = new QueueClient({
+    connectionString: config.DATABASE_URL,
+    logger,
+    // Event status + failure alerts (Phase 5): failed after max retries -> notification.sendAlert.
+    monitoring: {
+      events: prismaEventStatusStore(prisma),
+      alerts: { warnAfterAttempts: config.ALERT_WARN_AFTER_ATTEMPTS, throttleSeconds: config.ALERT_THROTTLE_SECONDS },
+    },
+  });
   await queue.start(BILLING_QUEUES);
 
   const stripe = new StripeProvider(

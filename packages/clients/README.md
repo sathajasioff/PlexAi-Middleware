@@ -11,7 +11,8 @@ Typed HTTP clients for the external APIs. Built on the global `fetch` (Node 22).
 Shared behaviour (`http.ts`):
 - per-attempt timeout (15 s default), combined with the job's abort signal
 - `ApiError { status, retryable, code }`: 429 / 5xx / network / timeout are `retryable`. Jobs just
-  throw it; pg-boss retries with backoff. Error messages never contain request headers; the
+  throw it: retryable errors are retried by pg-boss with backoff, other 4xx fail the job at once
+  (Event `failed` + alert, see `@plexai-mw/queue` monitoring). Error messages never contain request headers; the
   response body is kept on `err.body` but hidden from loggers (may contain personal data)
 - 429: retried in-process up to 2 times honouring `Retry-After` (≤ 30 s), then left to the job retry
 - `beforeRequest` hook before every attempt: ghl-sync plugs its token bucket in here

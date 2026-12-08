@@ -25,11 +25,14 @@ export const QUEUES = {
   billingHandleExpiry: defineQueue('billing.handleExpiry', JobSchemas['billing.handleExpiry']),
   billingExpirySweep: defineQueue('billing.expirySweep', JobSchemas['billing.expirySweep'], { retryLimit: 1 }),
 
-  // notification: alerts are time-sensitive; fewer, quicker retries.
-  notificationSendAlert: defineQueue('notification.sendAlert', JobSchemas['notification.sendAlert'], {
-    retryLimit: 3,
-    retryDelay: 5,
-  }),
+  // notification: alerts are time-sensitive; fewer, quicker retries. Not monitored, so a failing
+  // alert never raises another alert.
+  notificationSendAlert: defineQueue(
+    'notification.sendAlert',
+    JobSchemas['notification.sendAlert'],
+    { retryLimit: 3, retryDelay: 5 },
+    { monitored: false },
+  ),
 } as const satisfies Record<string, QueueDef>;
 
 export type QueueKey = keyof typeof QUEUES;

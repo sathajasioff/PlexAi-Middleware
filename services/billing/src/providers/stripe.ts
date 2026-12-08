@@ -26,6 +26,8 @@ export type Verification = { paid: true; payment: VerifiedPayment } | { paid: fa
 
 /** A paid object we cannot map to a plan or a person: needs a human, not a retry. */
 export class PaymentMappingError extends Error {
+  /** Not retried: the job stops and alerts at once. */
+  readonly retryable = false;
   constructor(message: string) {
     super(message);
     this.name = 'PaymentMappingError';

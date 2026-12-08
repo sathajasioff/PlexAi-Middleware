@@ -1,5 +1,5 @@
 import { GhlClient } from '@plexai-mw/clients';
-import { disconnectPrisma, getPrisma } from '@plexai-mw/db';
+import { disconnectPrisma, getPrisma, prismaEventStatusStore } from '@plexai-mw/db';
 import { createLogger } from '@plexai-mw/logger';
 import { QueueClient } from '@plexai-mw/queue';
 import { loadGhlSyncConfig } from './config.js';
@@ -14,7 +14,15 @@ async function main() {
   const config = loadGhlSyncConfig();
   const logger = createLogger('ghl-sync', { level: config.LOG_LEVEL });
   const prisma = getPrisma();
-  const queue = new QueueClient({ connectionString: config.DATABASE_URL, logger });
+  const queue = new QueueClient({
+    connectionString: config.DATABASE_URL,
+    logger,
+    // Event status + failure alerts (Phase 5): failed after max retries -> notification.sendAlert.
+    monitoring: {
+      events: prismaEventStatusStore(prisma),
+      alerts: { warnAfterAttempts: config.ALERT_WARN_AFTER_ATTEMPTS, throttleSeconds: config.ALERT_THROTTLE_SECONDS },
+    },
+  });
   await queue.start(GHL_SYNC_QUEUES);
 
   const limiter = new TokenBucket({ capacity: config.GHL_RATE_LIMIT_PER_10S, windowMs: 10_000 });

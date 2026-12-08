@@ -62,9 +62,25 @@ export const adminEnv = {
   ADMIN_JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
 };
 
+/** Alert channels (notification service). Each channel is optional; with none, alerts are only logged. */
 export const alertsEnv = {
+  /** Slack incoming-webhook URL. A secret: never logged. Receives every alert. */
   SLACK_ALERT_WEBHOOK_URL: z.url().optional(),
+  /** Where alert emails go. Email is sent only when ALERT_EMAIL and SMTP_URL are both set. */
   ALERT_EMAIL: z.email().optional(),
+  /** smtp(s)://user:pass@host:port. A secret: never logged. */
+  SMTP_URL: z.string().regex(/^smtps?:\/\//, 'must be an smtp:// or smtps:// URL').optional(),
+  ALERT_EMAIL_FROM: z.string().min(1).default('PlexAi Middleware <alerts@localhost>'),
+  /** Lowest severity that is emailed (Slack gets all). Default critical, to keep inboxes quiet. */
+  ALERT_EMAIL_MIN_SEVERITY: z.enum(['info', 'warning', 'critical']).default('critical'),
+};
+
+/** Failure monitoring in the workers (see QueueClient `monitoring`). */
+export const monitoringEnv = {
+  /** Send a warning when a job's Nth attempt fails while it is still retrying. */
+  ALERT_WARN_AFTER_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(3),
+  /** At most one alert of a kind per queue in this many seconds. */
+  ALERT_THROTTLE_SECONDS: z.coerce.number().int().min(1).max(86_400).default(600),
 };
 
 export class ConfigError extends Error {

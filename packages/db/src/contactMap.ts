@@ -16,6 +16,8 @@ export interface ContactLink {
  * means an email changed in one system: a human has to decide which link is right.
  */
 export class ContactConflictError extends Error {
+  /** Retrying cannot fix it: the job stops and alerts at once (see @plexai-mw/queue isPermanentError). */
+  readonly retryable = false;
   constructor(readonly field: 'plexaiUserId' | 'ghlContactId', readonly existingMapId: string) {
     super(`ContactMap conflict: ${field} is already linked to another contact (ContactMap ${existingMapId})`);
     this.name = 'ContactConflictError';

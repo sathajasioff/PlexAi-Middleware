@@ -1,13 +1,17 @@
 import { PgBoss, type ConnectionOptions, type SendOptions, type WorkOptions } from 'pg-boss';
 import type { z } from 'zod';
 import { withLogContext, type Logger } from '@plexai-mw/logger';
+import { describeError, isPermanentError } from './errors.js';
+import { DEFAULT_ALERT_THROTTLE_SECONDS, DEFAULT_WARN_AFTER_ATTEMPTS, type MonitoringOptions } from './monitoring.js';
 import type { QueueDef } from './policy.js';
+import { QUEUES } from './queues.js';
 
 /**
  * `db` enqueues inside an existing transaction (use `fromPrisma(tx)`), so the job is only created
  * if the transaction commits. Queues must already exist (`start([...])`) when using `db`.
  */
-export type PublishOptions = Pick<SendOptions, 'id' | 'singletonKey' | 'startAfter' | 'priority'> & ConnectionOptions;
+export type PublishOptions = Pick<SendOptions, 'id' | 'singletonKey' | 'singletonSeconds' | 'startAfter' | 'priority'> &
+  ConnectionOptions;
 
 export interface JobContext {
   jobId: string;
@@ -29,6 +33,8 @@ export interface SubscribeOptions {
 }
 
 export class InvalidJobPayloadError extends Error {
+  /** Bad data stays bad: never retried. */
+  readonly retryable = false;
   constructor(queue: string, public readonly issues: z.core.$ZodIssue[]) {
     super(`Invalid payload for queue "${queue}": ${issues.map((i) => `${i.path.join('.') || '(root)'} ${i.message}`).join('; ')}`);
     this.name = 'InvalidJobPayloadError';
@@ -40,7 +46,11 @@ export interface QueueClientOptions {
   logger: Logger;
   /** Postgres schema for pg-boss tables. Default "pgboss" (kept apart from Prisma's "public"). */
   schema?: string;
+  /** Event status tracking and failure alerts for subscribed queues (workers turn this on). */
+  monitoring?: MonitoringOptions;
 }
+
+type Outcome = { kind: 'success' } | { kind: 'failure'; err: unknown; final: boolean; permanent: boolean };
 
 /**
  * Thin wrapper around pg-boss that enforces the repo rules:
@@ -48,14 +58,19 @@ export interface QueueClientOptions {
  * - `publish` validates the payload before it is stored (rule 8)
  * - `subscribe` validates again, runs the handler with `eventId` in the log context, and lets a
  *   thrown error fail the attempt so pg-boss retries it with backoff
+ * - with `monitoring`: keeps the job's Event status up to date, stops at once on errors that say
+ *   retrying is pointless (`isPermanentError`), and alerts when a job keeps failing, fails for
+ *   good, or recovers after a warning
  */
 export class QueueClient {
   readonly boss: PgBoss;
   private readonly log: Logger;
   private readonly ready = new Set<string>();
+  private readonly monitoring: MonitoringOptions;
 
   constructor(options: QueueClientOptions) {
     this.log = options.logger.child({ component: 'queue' });
+    this.monitoring = options.monitoring ?? {};
     this.boss = new PgBoss({ connectionString: options.connectionString, schema: options.schema ?? 'pgboss' });
     this.boss.on('error', (err) => this.log.error({ err }, 'pg-boss error'));
   }
@@ -134,6 +149,9 @@ export class QueueClient {
         };
         await withLogContext(context, async () => {
           const started = Date.now();
+          const eventId = context.eventId;
+          if (q.monitored && eventId) await this.quietly('mark event processing', () => this.monitoring.events?.markProcessing(eventId));
+          let outcome: Outcome;
           try {
             const parsed = q.schema.safeParse(job.data);
             if (!parsed.success) throw new InvalidJobPayloadError(q.name, parsed.error.issues);
@@ -145,17 +163,72 @@ export class QueueClient {
               log: this.log,
             });
             this.log.info({ ms: Date.now() - started }, 'job completed');
+            outcome = { kind: 'success' };
           } catch (err) {
-            const willRetry = job.retryCount < q.policy.retryLimit;
-            this.log[willRetry ? 'warn' : 'error'](
-              { err, ms: Date.now() - started, willRetry },
-              willRetry ? 'job failed, will retry' : 'job failed, no retries left',
+            const permanent = q.monitored && isPermanentError(err);
+            const final = permanent || job.retryCount >= q.policy.retryLimit;
+            this.log[final ? 'error' : 'warn'](
+              { err, ms: Date.now() - started, willRetry: !final, permanent },
+              permanent ? 'job failed permanently, not retried' : final ? 'job failed, no retries left' : 'job failed, will retry',
             );
-            throw err;
+            outcome = { kind: 'failure', err, final, permanent };
           }
+
+          if (q.monitored) await this.afterAttempt(q, job.retryCount, eventId, outcome);
+          // Rethrow so pg-boss records the failure and retries. A permanent error is swallowed
+          // instead: pg-boss would retry any thrown error, and the Event already says `failed`.
+          if (outcome.kind === 'failure' && !outcome.permanent) throw outcome.err;
         });
       }
     });
+  }
+
+  private async afterAttempt(q: QueueDef, retryCount: number, eventId: string | undefined, outcome: Outcome) {
+    const { events, alerts } = this.monitoring;
+    const attempt = retryCount + 1;
+    const of = `${attempt} of ${q.policy.retryLimit + 1}`;
+    const ref = eventId ? `Event ${eventId}, attempt ${of}.` : `Attempt ${of}.`;
+    const warnAfter = alerts?.warnAfterAttempts ?? DEFAULT_WARN_AFTER_ATTEMPTS;
+
+    if (outcome.kind === 'success') {
+      if (eventId) await this.quietly('mark event done', () => events?.markDone(eventId));
+      // Only announce a recovery if this job's earlier failures produced a warning.
+      if (alerts && retryCount >= warnAfter) {
+        await this.alert('recovered', q, 'info', `${q.name} recovered`, `A job succeeded after ${retryCount} failed attempts. ${ref}`, eventId);
+      }
+      return;
+    }
+
+    const error = describeError(outcome.err);
+    if (eventId) await this.quietly('record event failure', () => events?.recordFailure(eventId, error, outcome.final));
+    if (!alerts) return;
+    if (outcome.final) {
+      const why = outcome.permanent ? 'failed and will not be retried (retrying cannot fix it)' : 'failed after all retries';
+      await this.alert('failed', q, 'critical', `${q.name} ${why}`, `${error}\n${ref} Needs attention. Further failures on this queue within the alert window are not alerted again: check failed events.`, eventId);
+    } else if (attempt === warnAfter) {
+      await this.alert('failing', q, 'warning', `${q.name} is failing, still retrying`, `${error}\n${ref}`, eventId);
+    }
+  }
+
+  /** Publish an alert, at most one per kind and queue per throttle window (pg-boss throttle). */
+  private async alert(kind: string, q: QueueDef, severity: 'info' | 'warning' | 'critical', title: string, message: string, eventId?: string) {
+    const throttleSeconds = this.monitoring.alerts?.throttleSeconds ?? DEFAULT_ALERT_THROTTLE_SECONDS;
+    await this.quietly('publish alert', () =>
+      this.publish(
+        QUEUES.notificationSendAlert,
+        { severity, title, message, eventId },
+        { singletonKey: `${kind}:${q.name}`, singletonSeconds: throttleSeconds },
+      ),
+    );
+  }
+
+  /** Monitoring must never change a job's outcome: log and carry on if it fails. */
+  private async quietly(what: string, fn: () => Promise<unknown> | undefined): Promise<void> {
+    try {
+      await fn();
+    } catch (err) {
+      this.log.error({ err }, `monitoring: ${what} failed`);
+    }
   }
 }
 

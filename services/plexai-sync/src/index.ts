@@ -1,5 +1,5 @@
 import { PlexaiClient } from '@plexai-mw/clients';
-import { disconnectPrisma, getPrisma } from '@plexai-mw/db';
+import { disconnectPrisma, getPrisma, prismaEventStatusStore } from '@plexai-mw/db';
 import { createLogger } from '@plexai-mw/logger';
 import { QueueClient } from '@plexai-mw/queue';
 import { loadPlexaiSyncConfig } from './config.js';
@@ -11,7 +11,15 @@ async function main() {
   const config = loadPlexaiSyncConfig();
   const logger = createLogger('plexai-sync', { level: config.LOG_LEVEL });
   const prisma = getPrisma();
-  const queue = new QueueClient({ connectionString: config.DATABASE_URL, logger });
+  const queue = new QueueClient({
+    connectionString: config.DATABASE_URL,
+    logger,
+    // Event status + failure alerts (Phase 5): failed after max retries -> notification.sendAlert.
+    monitoring: {
+      events: prismaEventStatusStore(prisma),
+      alerts: { warnAfterAttempts: config.ALERT_WARN_AFTER_ATTEMPTS, throttleSeconds: config.ALERT_THROTTLE_SECONDS },
+    },
+  });
   await queue.start(PLEXAI_SYNC_QUEUES);
 
   const plexai = new PlexaiClient({ baseUrl: config.PLEXAI_API_BASE_URL, apiKey: config.PLEXAI_API_KEY });

@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { baseEnv, ghlEnv, loadConfig } from '@plexai-mw/config';
+import { baseEnv, monitoringEnv, ghlEnv, loadConfig } from '@plexai-mw/config';
 
 export const ghlSyncEnv = {
   ...baseEnv,
+  ...monitoringEnv,
   ...ghlEnv,
   /** Pipeline used by `ghl.updatePipeline`. Unset: pipeline jobs are skipped with a warning. */
   GHL_PIPELINE_ID: z.string().min(1).optional(),
