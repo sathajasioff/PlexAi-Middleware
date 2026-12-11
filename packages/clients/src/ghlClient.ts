@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { HttpClient, type FetchLike } from './http.js';
 
 // GoHighLevel API v2 client (https://services.leadconnectorhq.com), private integration token.
@@ -35,6 +36,28 @@ export interface UpsertContactInput {
 }
 
 type Opts = { signal?: AbortSignal };
+
+/**
+ * One form submission from `GET /forms/submissions`.
+ * ASSUMPTION (verify with real credentials): GHL v2 returns `{ id, contactId, formId, createdAt,
+ * name, email, others }`, where `others` holds every submitted field keyed by the field's key.
+ * Kept loose: the whole submission is stored as the Event payload.
+ */
+export const GhlFormSubmissionSchema = z.looseObject({
+  id: z.string().min(1),
+  contactId: z.string().nullish(),
+  formId: z.string().nullish(),
+  createdAt: z.string().min(1),
+  name: z.string().nullish(),
+  email: z.string().nullish(),
+  others: z.record(z.string(), z.unknown()).nullish(),
+});
+export type GhlFormSubmission = z.output<typeof GhlFormSubmissionSchema>;
+
+const GhlSubmissionPageSchema = z.object({
+  submissions: z.array(GhlFormSubmissionSchema),
+  meta: z.looseObject({ nextPage: z.number().nullish(), total: z.number().nullish() }).nullish(),
+});
 
 export class GhlClient {
   private readonly http: HttpClient;
@@ -128,5 +151,37 @@ export class GhlClient {
       signal: opts.signal,
     });
     return { id: res.opportunity.id };
+  }
+
+  /**
+   * `GET /forms/submissions?locationId=&startAt=&endAt=`: every submission between two days
+   * (inclusive, UTC dates: GHL filters by day), all pages. Optionally only for `formId`.
+   * ASSUMPTION (verify with real credentials): the date filters take YYYY-MM-DD, pages are
+   * 1-based with `limit` <= 100, and `meta.nextPage` is null on the last page.
+   */
+  async listFormSubmissions(
+    input: { from: Date; to: Date; formId?: string },
+    opts: Opts & { pageSize?: number; maxPages?: number } = {},
+  ): Promise<GhlFormSubmission[]> {
+    const day = (d: Date) => d.toISOString().slice(0, 10);
+    const out: GhlFormSubmission[] = [];
+    const maxPages = opts.maxPages ?? 50;
+    for (let page = 1; page <= maxPages; page++) {
+      const res = await this.http.requestParsed('GET', '/forms/submissions', GhlSubmissionPageSchema, {
+        query: {
+          locationId: this.locationId,
+          startAt: day(input.from),
+          endAt: day(input.to),
+          formId: input.formId,
+          page: String(page),
+          limit: String(opts.pageSize ?? 100),
+        },
+        signal: opts.signal,
+      });
+      out.push(...res.submissions);
+      if (!res.meta?.nextPage || !res.submissions.length) return out;
+    }
+    // A partial list could skip the oldest submissions while the cursor moves past them.
+    throw new Error(`ghl GET /forms/submissions: more than ${maxPages} pages, refusing a partial list`);
   }
 }

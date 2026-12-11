@@ -1,8 +1,9 @@
+import { z } from 'zod';
 import type { Language, Plan } from '@plexai-mw/contracts';
 import { ApiError, HttpClient, type FetchLike } from './http.js';
 
 // PlexAi REST API client. Endpoints, auth and error format follow docs/EVENTS.md §2
-// (PROPOSAL v1, not yet confirmed by the PlexAi team).
+// (PROPOSAL v2, not yet confirmed by the PlexAi team).
 
 export type PlexaiUserStatus = 'pending_payment' | 'active' | 'suspended' | 'expired' | 'cancelled';
 
@@ -14,6 +15,33 @@ export interface PlexaiUser {
   startsAt?: string | null;
   endsAt?: string | null;
 }
+
+/**
+ * One user from `GET /users?updated_since=` (docs/EVENTS.md §2.3, the only endpoint the poller
+ * needs). ASSUMPTION: field names and page shape as proposed there, not yet confirmed by PlexAi.
+ */
+export const PlexaiUserRecordSchema = z.object({
+  id: z.string().min(1),
+  email: z.string().min(1),
+  name: z.string().nullish(),
+  phone: z.string().nullish(),
+  language: z.string().nullish(),
+  status: z.string().nullish(),
+  plan: z.string().nullish(),
+  planEndsAt: z.iso.datetime({ offset: true }).nullish(),
+  createdAt: z.iso.datetime({ offset: true }),
+  firstLoginAt: z.iso.datetime({ offset: true }).nullish(),
+  lastLoginAt: z.iso.datetime({ offset: true }).nullish(),
+  updatedAt: z.iso.datetime({ offset: true }),
+  /** Soft delete: a deleted user must still be listed once, with this set (open question). */
+  deletedAt: z.iso.datetime({ offset: true }).nullish(),
+});
+export type PlexaiUserRecord = z.output<typeof PlexaiUserRecordSchema>;
+
+const PlexaiUserPageSchema = z.object({
+  data: z.array(PlexaiUserRecordSchema),
+  nextCursor: z.string().nullish(),
+});
 
 export interface CreatePlexaiUserInput {
   email: string;
@@ -113,6 +141,30 @@ export class PlexaiClient {
       signal: opts.signal,
       headers: idempotency(opts),
     });
+  }
+
+  /**
+   * `GET /users?updated_since=&limit=&cursor=`: every user changed at or after `since`, oldest
+   * change first (`updatedAt`, then `id`), following `nextCursor`.
+   */
+  async listUsersUpdatedSince(
+    since: Date,
+    opts: CallOptions & { pageSize?: number; maxPages?: number } = {},
+  ): Promise<PlexaiUserRecord[]> {
+    const out: PlexaiUserRecord[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < (opts.maxPages ?? 50); page++) {
+      const res = await this.http.requestParsed('GET', '/users', PlexaiUserPageSchema, {
+        query: { updated_since: since.toISOString(), limit: String(opts.pageSize ?? 100), cursor },
+        signal: opts.signal,
+      });
+      out.push(...res.data);
+      if (!res.nextCursor || !res.data.length) return out;
+      cursor = res.nextCursor;
+    }
+    // Oldest first, so a partial list is safe: the poller's cursor stops at the last user returned
+    // and the next run carries on from there.
+    return out;
   }
 
   /** `PATCH /users/:id/status`. */

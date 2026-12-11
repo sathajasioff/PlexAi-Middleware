@@ -1,4 +1,4 @@
-# Local development: Postgres + all services
+# Local development: Postgres (system of record) + Redis (BullMQ queues and schedules) + all services
 services:
   postgres:
     image: postgres:16
@@ -11,37 +11,47 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
-  gateway:
-    build: { context: ., dockerfile: services/gateway/Dockerfile }
+  redis:
+    image: redis:7.4
+    # AOF persistence (fsync every second) so queued jobs survive a restart. noeviction is required
+    # by BullMQ: with eviction, Redis could silently drop jobs under memory pressure.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+
+  scheduler:
+    build: { context: ., dockerfile: services/scheduler/Dockerfile }
     env_file: .env
-    ports: ["4000:4000"]
-    depends_on: [postgres]
+    depends_on: [postgres, redis]
 
   admin-api:
     build: { context: ., dockerfile: services/admin-api/Dockerfile }
     env_file: .env
     ports: ["4100:4100"]
-    depends_on: [postgres]
+    depends_on: [postgres, redis]
 
   ghl-sync:
     build: { context: ., dockerfile: services/ghl-sync/Dockerfile }
     env_file: .env
-    depends_on: [postgres]
+    depends_on: [postgres, redis]
 
   plexai-sync:
     build: { context: ., dockerfile: services/plexai-sync/Dockerfile }
     env_file: .env
-    depends_on: [postgres]
+    depends_on: [postgres, redis]
 
   billing:
     build: { context: ., dockerfile: services/billing/Dockerfile }
     env_file: .env
-    depends_on: [postgres]
+    depends_on: [postgres, redis]
 
   notification:
     build: { context: ., dockerfile: services/notification/Dockerfile }
     env_file: .env
-    depends_on: [postgres]
+    depends_on: [postgres, redis]
 
 volumes:
   pgdata:
+  redisdata:

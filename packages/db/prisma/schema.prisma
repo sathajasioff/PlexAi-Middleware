@@ -12,7 +12,7 @@ datasource db {
 model Event {
   id          String   @id @default(uuid())
   externalId  String   @unique // provider event id, for idempotency
-  source      String   // ghl | plexai | stripe | billing (internal, e.g. plan.expired)
+  source      String   // ghl | plexai | stripe (fetched by the scheduler's pollers) | billing (internal, e.g. plan.expired)
   type        String   // e.g. plan.purchased
   payload     Json
   status      String   @default("pending") // pending | processing | done | failed
@@ -91,4 +91,55 @@ model AdminUser {
   passwordHash String
   role         String   @default("admin")
   createdAt    DateTime @default(now())
+}
+
+// Transactional outbox: jobs written in the same Postgres transaction as the data that triggers
+// them, then pushed to Redis (BullMQ) by the outbox relay. A crash between the database write and
+// the enqueue can therefore never lose a job. The row id is the BullMQ job id, so pushing the same
+// row twice is a no-op.
+model Outbox {
+  id           String    @id
+  queue        String
+  data         Json
+  createdAt    DateTime  @default(now())
+  sentAt       DateTime?
+  claimedUntil DateTime? // relay lease, so parallel relays don't push the same rows at once
+  attempts     Int       @default(0)
+  lastError    String?
+
+  @@index([sentAt, createdAt])
+}
+
+// One row per poller (ghl | stripe | plexai): where the last run got to. A run only fetches
+// changes since `cursor` (minus a small overlap; duplicates are dropped by Event.externalId).
+model PollerCursor {
+  name          String    @id
+  cursor        String?   // ISO time (ghl, plexai) or unix seconds (stripe) of the newest item processed
+  lastRunAt     DateTime?
+  lastSuccessAt DateTime?
+  lastError     String?   // redacted
+  lastFetched   Int       @default(0)
+  lastIngested  Int       @default(0)
+  updatedAt     DateTime  @updatedAt
+}
+
+// Last state seen for each PlexAi user (from GET /users?updated_since=). The PlexAi poller compares
+// each fetched user with this row to derive events (registered, first login, renewed, expired,
+// cancelled); the daily inactivity check reads lastLoginAt. Not a copy of PlexAi's database:
+// only the fields the middleware reacts to.
+model PlexaiUserSnapshot {
+  plexaiUserId    String    @id
+  email           String
+  status          String?
+  plan            String?
+  planEndsAt      DateTime?
+  firstLoginAt    DateTime?
+  lastLoginAt     DateTime?
+  deletedAt       DateTime?
+  remoteUpdatedAt DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([lastLoginAt])
+  @@index([email])
 }

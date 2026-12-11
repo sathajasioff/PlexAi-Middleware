@@ -136,7 +136,7 @@ describe('StripeProvider', () => {
   });
 });
 
-describe.skipIf(!process.env.DATABASE_URL)('billing jobs (against Postgres)', () => {
+describe.skipIf(!process.env.DATABASE_URL || !process.env.REDIS_URL)('billing jobs (against Postgres + Redis)', () => {
   const prisma = getPrisma();
   let queue: QueueClient;
   const emails: string[] = [];
@@ -161,12 +161,20 @@ describe.skipIf(!process.env.DATABASE_URL)('billing jobs (against Postgres)', ()
     eventIds.push(row.id);
     return row.id;
   };
-  const jobs = async (queueName: string, filter: object) => (await queue.boss.findJobs(queueName, { data: filter })).map((j) => j.data as any);
+  /** Jobs published to `queueName` whose data matches `filter`: outbox rows (transactional) and Redis jobs (direct). */
+  const jobs = async (queueName: string, filter: Record<string, unknown>) => {
+    const matches = (d: any) => Object.entries(filter).every(([k, v]) => d?.[k] === v);
+    const rows = await prisma.outbox.findMany({ where: { queue: queueName }, orderBy: { createdAt: 'asc' } });
+    const redis = await queue.queueFor(queueName).getJobs(['waiting', 'delayed', 'prioritized', 'active', 'completed', 'failed']);
+    return [...rows.map((r) => r.data), ...redis.map((j) => j.data)].filter(matches) as any[];
+  };
   const subs = (email: string) => prisma.subscription.findMany({ where: { email }, orderBy: { startsAt: 'asc' } });
   const deps = (s = fakeStripe(), now = () => new Date()): BillingDeps => ({ prisma, queue, stripe: s.provider, now });
 
+  const prefix = `test-${randomUUID().slice(0, 8)}`;
   beforeAll(async () => {
-    queue = new QueueClient({ connectionString: process.env.DATABASE_URL!, logger });
+    // Own Redis prefix: the queues hold only this test's jobs.
+    queue = new QueueClient({ redisUrl: process.env.REDIS_URL!, logger, prefix });
     await queue.start(BILLING_QUEUES);
   });
 
@@ -174,13 +182,8 @@ describe.skipIf(!process.env.DATABASE_URL)('billing jobs (against Postgres)', ()
     const rows = await prisma.subscription.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const internal = await prisma.event.findMany({ where: { externalId: { in: rows.map((r) => `billing:expired:${r.id}`) } }, select: { id: true } });
     const allEvents = [...eventIds, ...internal.map((e) => e.id)];
-    for (const q of BILLING_QUEUES) {
-      const found = [
-        ...(await Promise.all(allEvents.map((eventId) => queue.boss.findJobs(q.name, { data: { eventId } })))).flat(),
-        ...(await Promise.all(rows.map((r) => queue.boss.findJobs(q.name, { data: { subscriptionId: r.id } })))).flat(),
-      ];
-      if (found.length) await queue.boss.deleteJob(q.name, [...new Set(found.map((j) => j.id))]);
-    }
+    for (const eventId of allEvents) await prisma.outbox.deleteMany({ where: { data: { path: ['eventId'], equals: eventId } } });
+    for (const key of await queue.redis.keys(`${prefix}:*`)) await queue.redis.del(key);
     await prisma.subscription.deleteMany({ where: { email: { in: emails } } });
     await prisma.event.deleteMany({ where: { id: { in: allEvents } } });
     await prisma.contactMap.deleteMany({ where: { email: { in: emails } } });

@@ -5,8 +5,8 @@ export const adminApiEnv = {
   ...baseEnv,
   ...adminEnv,
   /**
-   * Listen port. ADMIN_API_PORT wins over PORT so one local .env can run the gateway (PORT) and
-   * admin-api side by side; on Railway leave it unset and the platform's PORT is used.
+   * Listen port. ADMIN_API_PORT wins over PORT so a local .env can set it without affecting other
+   * tools that read PORT; on Railway leave it unset and the platform's PORT is used.
    */
   ADMIN_API_PORT: z.coerce.number().int().min(1).max(65535).optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(4100),

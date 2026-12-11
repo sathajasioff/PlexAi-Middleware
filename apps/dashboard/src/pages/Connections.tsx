@@ -37,10 +37,17 @@ export default function Connections() {
                 {i.lastFailureAt ? dateTime(i.lastFailureAt) : t('common.never')}
                 {i.lastError && <div className="error-text">{i.lastError}</div>}
               </dd>
-              {i.key !== 'alerts' && (
+              {i.poll && (
                 <>
-                  <dt>{t('connections.lastWebhook')}</dt>
-                  <dd>{i.lastWebhookAt ? dateTime(i.lastWebhookAt) : t('common.never')}</dd>
+                  <dt>{t('connections.lastPoll')}</dt>
+                  <dd>
+                    {i.poll.lastSuccessAt ? dateTime(i.poll.lastSuccessAt) : t('common.never')}
+                    {i.poll.lastError && (
+                      <div className="error-text">
+                        {t('common.labelValue', { label: t('connections.pollError'), value: i.poll.lastError })}
+                      </div>
+                    )}
+                  </dd>
                 </>
               )}
             </dl>

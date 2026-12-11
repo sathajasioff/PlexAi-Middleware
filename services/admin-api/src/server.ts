@@ -16,7 +16,7 @@ import { statsRoutes } from './routes/stats.js';
 export interface RouteDeps {
   config: AdminApiConfig;
   prisma: PrismaClient;
-  /** Used to read and retry jobs (pg-boss), never to run them. */
+  /** Used to read and retry jobs (BullMQ), never to run them. */
   queue: QueueClient;
   now?: () => Date;
 }

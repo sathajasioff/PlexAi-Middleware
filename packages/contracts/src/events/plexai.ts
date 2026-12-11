@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { IsoDateTimeSchema, EmailSchema, LanguageSchema, NonEmptyString, PlanSchema } from '../common.js';
 
-// Incoming webhooks from PlexAi -> gateway `/webhooks/plexai` (see docs/EVENTS.md).
-//
-// ASSUMPTION: PlexAi sends every webhook in one envelope `{ id, type, occurredAt, data }`.
-// `id` is unique per delivery attempt group and is stored as `Event.externalId` for idempotency.
-// To be confirmed with the PlexAi developers (Phase 0).
+// PlexAi events. PlexAi sends no webhooks: the scheduler's PlexAi poller reads changed users
+// (`GET /users?updated_since=`, docs/EVENTS.md §2.3), compares each with the last snapshot and
+// builds these envelopes itself (the daily inactivity check builds `user.inactive`). `id` is
+// deterministic (e.g. `plexai:first_login:<userId>`), stored as `Event.externalId`, so the same
+// change is never turned into two Events.
 
 function plexaiEvent<T extends string, D extends z.ZodObject>(type: T, data: D) {
   return z.object({

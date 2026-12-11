@@ -1,7 +1,9 @@
+import { z } from 'zod';
 import { HttpClient, type FetchLike } from './http.js';
 
-// Read-only Stripe API client. Billing never trusts a webhook body: it re-fetches the object here
-// before acting (docs/EVENTS.md §3.2). Only the fields billing reads are typed.
+// Read-only Stripe API client. The scheduler polls the Events API; billing never trusts an event
+// body: it re-fetches the object here before acting (docs/EVENTS.md §3.2). Only the fields billing
+// reads are typed.
 //
 // The API version is pinned, so field locations don't change with the account's default version.
 // 2024-06-20 keeps `invoice.subscription`, `invoice.billing_reason` and `line.price` where read below.
@@ -81,6 +83,26 @@ export interface StripeClientOptions {
 
 type Opts = { signal?: AbortSignal };
 
+/** An entry of `GET /v1/events`. Kept whole (loose) because it is stored as the Event payload. */
+export const StripeEventSchema = z.looseObject({
+  id: z.string().min(1),
+  type: z.string().min(1),
+  created: z.number().int(),
+  data: z.looseObject({ object: z.looseObject({ id: z.string().min(1) }) }),
+});
+export type StripeEvent = z.output<typeof StripeEventSchema>;
+
+const StripeListSchema = <T extends z.ZodType>(item: T) => z.object({ data: z.array(item), has_more: z.boolean() });
+
+/** What the reconcile job reads from `GET /v1/checkout/sessions`. */
+export const StripeCheckoutSessionSummarySchema = z.looseObject({
+  id: z.string().min(1),
+  created: z.number().int(),
+  status: z.string().nullable(),
+  payment_status: z.string(),
+});
+export type StripeCheckoutSessionSummary = z.output<typeof StripeCheckoutSessionSummarySchema>;
+
 /** The id of an expandable Stripe field. */
 export function stripeId(value: Id<object> | undefined): string | null {
   if (!value) return null;
@@ -119,5 +141,41 @@ export class StripeClient {
 
   getCharge(id: string, opts: Opts = {}) {
     return this.http.request<StripeCharge>('GET', `/charges/${encodeURIComponent(id)}`, { signal: opts.signal });
+  }
+
+  /**
+   * `GET /v1/events?types[]=...&created[gte]=`: every matching event created at or after `since`
+   * (unix seconds), following `has_more`. Stripe lists newest first; this returns them oldest
+   * first, the order they must be applied in. Stripe keeps events for 30 days.
+   */
+  async listEventsSince(types: readonly string[], since: number, opts: Opts & { pageSize?: number; maxPages?: number } = {}): Promise<StripeEvent[]> {
+    return (await this.listAll('/events', StripeEventSchema, { 'types[]': [...types], 'created[gte]': String(since) }, opts)).reverse();
+  }
+
+  /** `GET /v1/checkout/sessions?status=complete&created[gte]=`, newest first (reconcile job). */
+  async listCompletedCheckoutSessionsSince(since: number, opts: Opts & { pageSize?: number; maxPages?: number } = {}): Promise<StripeCheckoutSessionSummary[]> {
+    return this.listAll('/checkout/sessions', StripeCheckoutSessionSummarySchema, { status: 'complete', 'created[gte]': String(since) }, opts);
+  }
+
+  private async listAll<T extends z.ZodType<{ id: string }>>(
+    path: string,
+    item: T,
+    query: Record<string, string | string[]>,
+    opts: Opts & { pageSize?: number; maxPages?: number },
+  ): Promise<z.output<T>[]> {
+    const out: z.output<T>[] = [];
+    let startingAfter: string | undefined;
+    for (let page = 0; page < (opts.maxPages ?? 50); page++) {
+      const res = await this.http.requestParsed('GET', path, StripeListSchema(item), {
+        query: { ...query, limit: String(opts.pageSize ?? 100), starting_after: startingAfter },
+        signal: opts.signal,
+      });
+      out.push(...(res.data as z.output<T>[]));
+      if (!res.has_more || !res.data.length) return out;
+      startingAfter = (res.data[res.data.length - 1] as { id: string }).id;
+    }
+    // Stripe lists newest first, so stopping early would drop the OLDEST items while a cursor moves
+    // past them. Fail the run instead (retried; an alert follows if it keeps happening).
+    throw new Error(`stripe GET ${path}: more than ${opts.maxPages ?? 50} pages, refusing a partial list`);
   }
 }

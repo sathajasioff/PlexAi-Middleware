@@ -10,7 +10,7 @@ export interface SendAlertDeps {
 /**
  * Deliver one alert to every channel that takes its severity. Delivered if at least one channel
  * accepted it: retrying would re-send to the channels that already worked, so a broken channel is
- * only logged. If every channel failed the job throws and pg-boss retries it.
+ * only logged. If every channel failed the job throws and BullMQ retries it.
  * With no channel configured the alert is just logged (local dev).
  */
 export async function sendAlert(deps: SendAlertDeps, alert: Alert, ctx: JobContext): Promise<void> {

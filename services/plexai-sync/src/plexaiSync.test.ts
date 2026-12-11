@@ -9,7 +9,6 @@ import type { PlexaiSyncDeps } from './deps.js';
 import { createUser } from './jobs/createUser.js';
 import { activatePlan } from './jobs/activatePlan.js';
 import { updateStatus } from './jobs/updateStatus.js';
-import { PLEXAI_SYNC_QUEUES } from './worker.js';
 
 const logger = createLogger('plexai-sync-test', { level: 'silent' });
 const ctx = (): JobContext => ({ jobId: randomUUID(), queue: 'test', retryCount: 0, signal: new AbortController().signal, log: logger });
@@ -41,27 +40,21 @@ describe.skipIf(!process.env.DATABASE_URL)('plexai-sync jobs (against Postgres)'
     eventIds.push(eventId);
     return { eventId, email, name: 'Jane', phone: '+15145550000', language: 'fr' as const, ghlContactId: overrides.ghlContactId ?? `c_${randomUUID()}` };
   };
+  /** Jobs written to the outbox for an event (the relay would send them to Redis), by queue. */
   const ghlJobs = async (eventId: string) => {
+    const rows = await prisma.outbox.findMany({ where: { data: { path: ['eventId'], equals: eventId } }, orderBy: { createdAt: 'asc' } });
     const out: Record<string, unknown[]> = {};
-    for (const q of [QUEUES.ghlApplyTags, QUEUES.ghlUpdatePipeline, QUEUES.ghlUpdateCustomFields]) {
-      const jobs = await queue.boss.findJobs(q.name, { data: { eventId } });
-      if (jobs.length) out[q.name] = jobs.map((j) => j.data);
-    }
+    for (const r of rows) (out[r.queue] ??= []).push(r.data);
     return out;
   };
 
-  beforeAll(async () => {
-    queue = new QueueClient({ connectionString: process.env.DATABASE_URL!, logger });
-    await queue.start(PLEXAI_SYNC_QUEUES);
+  beforeAll(() => {
+    // Transactional publishes only write outbox rows, so no Redis is needed (lazy connection).
+    queue = new QueueClient({ redisUrl: 'redis://127.0.0.1:1', logger });
   });
 
   afterAll(async () => {
-    for (const eventId of eventIds) {
-      for (const q of [QUEUES.ghlApplyTags, QUEUES.ghlUpdatePipeline, QUEUES.ghlUpdateCustomFields]) {
-        const jobs = await queue.boss.findJobs(q.name, { data: { eventId } });
-        if (jobs.length) await queue.boss.deleteJob(q.name, jobs.map((j) => j.id));
-      }
-    }
+    for (const eventId of eventIds) await prisma.outbox.deleteMany({ where: { data: { path: ['eventId'], equals: eventId } } });
     await prisma.contactMap.deleteMany({ where: { email: { in: emails } } });
     await queue.stop({ graceful: false });
     await disconnectPrisma();
@@ -120,7 +113,7 @@ describe.skipIf(!process.env.DATABASE_URL)('plexai-sync jobs (against Postgres)'
     expect(await ghlJobs(data.eventId)).toEqual({});
   });
 
-  it('fills in the GHL id for a user already linked by a PlexAi webhook', async () => {
+  it('fills in the GHL id for a user already linked from PlexAi', async () => {
     const plexai = fakePlexai();
     const data = job();
     await linkContact(prisma, { email: data.email, plexaiUserId: `usr_${randomUUID()}` });

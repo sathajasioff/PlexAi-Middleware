@@ -1,7 +1,7 @@
 import { PlexaiClient } from '@plexai-mw/clients';
-import { disconnectPrisma, getPrisma, prismaEventStatusStore } from '@plexai-mw/db';
+import { disconnectPrisma, getPrisma, prismaEventStatusStore, prismaOutboxStore } from '@plexai-mw/db';
 import { createLogger } from '@plexai-mw/logger';
-import { QueueClient } from '@plexai-mw/queue';
+import { OutboxRelay, QueueClient } from '@plexai-mw/queue';
 import { loadPlexaiSyncConfig } from './config.js';
 import { PLEXAI_SYNC_QUEUES, startPlexaiSync } from './worker.js';
 
@@ -12,7 +12,7 @@ async function main() {
   const logger = createLogger('plexai-sync', { level: config.LOG_LEVEL });
   const prisma = getPrisma();
   const queue = new QueueClient({
-    connectionString: config.DATABASE_URL,
+    redisUrl: config.REDIS_URL,
     logger,
     // Event status + failure alerts (Phase 5): failed after max retries -> notification.sendAlert.
     monitoring: {
@@ -23,6 +23,9 @@ async function main() {
   await queue.start(PLEXAI_SYNC_QUEUES);
 
   const plexai = new PlexaiClient({ baseUrl: config.PLEXAI_API_BASE_URL, apiKey: config.PLEXAI_API_KEY });
+  // The GHL follow-up jobs createUser writes with the contact link are sent from the outbox.
+  const relay = new OutboxRelay({ store: prismaOutboxStore(prisma), queue, logger });
+  relay.start();
   await startPlexaiSync({ prisma, queue, plexai }, { concurrency: config.WORKER_CONCURRENCY });
   logger.info({ concurrency: config.WORKER_CONCURRENCY }, 'plexai-sync started');
 
@@ -32,6 +35,7 @@ async function main() {
     stopping = true;
     logger.info({ signal }, 'shutting down');
     try {
+      await relay.stop();
       await queue.stop(); // waits for in-flight jobs
       await disconnectPrisma();
     } finally {

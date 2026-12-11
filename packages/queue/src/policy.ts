@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-/** Retry/expiry settings applied to a pg-boss queue (and therefore to every job in it). */
+/** Retry/timeout/retention settings applied to every job published to a queue (BullMQ job options). */
 export interface RetryPolicy {
   /** Retries after the first attempt. A job runs at most `retryLimit + 1` times. */
   retryLimit: number;
@@ -10,7 +10,7 @@ export interface RetryPolicy {
   retryBackoff: boolean;
   /** Upper bound on the delay between retries, in seconds. Only applies when `retryBackoff` is on. */
   retryDelayMax: number;
-  /** How long one attempt may run before it is treated as failed and retried. */
+  /** How long one attempt may run before it is aborted, treated as failed and retried. */
   expireInSeconds: number;
   /**
    * How long finished jobs (completed and failed) are kept. Failed jobs can be retried from the
@@ -21,7 +21,7 @@ export interface RetryPolicy {
 
 /**
  * Default: 5 retries, 10s -> 20s -> 40s -> ... capped at 10 min. Survives a few minutes of an
- * external API being down. A job that still fails is left in pg-boss's `failed` state, and (when
+ * external API being down. A job that still fails is left in BullMQ's `failed` set, and (when
  * the worker runs with monitoring) its `Event` is marked `failed` and an alert is sent.
  */
 export const DEFAULT_RETRY_POLICY: RetryPolicy = {

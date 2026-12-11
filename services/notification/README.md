@@ -2,7 +2,7 @@
 
 Worker. Consumes `notification.sendAlert` and delivers each alert to Slack and/or email. No HTTP server.
 
-Alerts are published by the other workers' queue monitoring (`@plexai-mw/queue`, `monitoring` option):
+Alerts are published by the other workers' queue monitoring (`@plexai-mw/queue`, `monitoring` option) and by the scheduler's hourly reconcile:
 
 | Severity | When | Slack | Email |
 |---|---|---|---|
@@ -20,6 +20,7 @@ At most one alert per kind and queue per `ALERT_THROTTLE_SECONDS` (default 600),
 | `ALERT_EMAIL` + `SMTP_URL` | Recipient and `smtp(s)://user:pass@host:port`. Email is on only when both are set. |
 | `ALERT_EMAIL_FROM` | Sender. Default `PlexAi Middleware <alerts@localhost>`. |
 | `ALERT_EMAIL_MIN_SEVERITY` | `info` / `warning` / `critical` (default). |
+| `REDIS_URL`, `DATABASE_URL` | Queue and database. |
 | `ALERT_ENVIRONMENT` | Label shown in every alert, e.g. `staging` / `production`. |
 
 With no channel configured, alerts are only logged (local dev).

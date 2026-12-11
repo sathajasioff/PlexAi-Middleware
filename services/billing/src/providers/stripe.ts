@@ -2,7 +2,7 @@ import { stripeId, type StripeClient, type StripeLineItem } from '@plexai-mw/cli
 import { EmailSchema, type Plan } from '@plexai-mw/contracts';
 
 // Stripe adapter: turns re-fetched Stripe objects into what billing needs. Every decision is made
-// on data fetched from the Stripe API with our secret key, never on the webhook body, and the plan
+// on data fetched from the Stripe API with our secret key, never on the event body, and the plan
 // comes from the paid Price id, never from form data (CLAUDE.md rule 5).
 
 export type StripeApi = Pick<StripeClient, 'getCheckoutSession' | 'getInvoice' | 'getPaymentIntent' | 'getCharge'>;

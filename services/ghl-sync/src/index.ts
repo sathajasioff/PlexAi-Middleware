@@ -15,7 +15,7 @@ async function main() {
   const logger = createLogger('ghl-sync', { level: config.LOG_LEVEL });
   const prisma = getPrisma();
   const queue = new QueueClient({
-    connectionString: config.DATABASE_URL,
+    redisUrl: config.REDIS_URL,
     logger,
     // Event status + failure alerts (Phase 5): failed after max retries -> notification.sendAlert.
     monitoring: {

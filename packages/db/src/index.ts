@@ -20,3 +20,4 @@ export async function disconnectPrisma(): Promise<void> {
 
 export * from './contactMap.js';
 export * from './eventStatus.js';
+export * from './outbox.js';

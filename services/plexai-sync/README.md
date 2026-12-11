@@ -10,9 +10,10 @@ Worker (no HTTP server). Consumes `plexai.*` jobs and calls the PlexAi API.
 
 Idempotent: a user already linked in `ContactMap` is not created again; `Idempotency-Key` = event id;
 a `409` links the existing PlexAi user (an existing paying user is never tagged "pending payment").
-The link and the follow-up jobs commit in one transaction.
+The link and the follow-up jobs (written to the outbox) commit in one transaction; this service runs
+an outbox relay.
 
-Env: `DATABASE_URL`, `PLEXAI_API_BASE_URL`, `PLEXAI_API_KEY`, optional `WORKER_CONCURRENCY` (5).
+Env: `DATABASE_URL`, `REDIS_URL`, `PLEXAI_API_BASE_URL`, `PLEXAI_API_KEY`, optional `WORKER_CONCURRENCY` (5).
 
 ```bash
 npm run dev:plexai-sync

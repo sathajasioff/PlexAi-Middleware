@@ -1,6 +1,8 @@
 // Shared HTTP plumbing for the API clients: timeouts, abort, JSON, error mapping, 429 handling.
 // Uses the global `fetch` (Node 22). Never puts request headers (tokens) into errors or logs.
 
+import type { z } from 'zod';
+
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
 export interface HttpOptions {
@@ -22,7 +24,8 @@ export interface HttpOptions {
 }
 
 export interface RequestOptions {
-  query?: Record<string, string | undefined>;
+  /** An array value repeats the key (Stripe's `types[]=a&types[]=b`). */
+  query?: Record<string, string | string[] | undefined>;
   body?: unknown;
   headers?: Record<string, string>;
   /** Aborts the request, e.g. the job's signal when it expires or the worker stops. */
@@ -31,7 +34,7 @@ export interface RequestOptions {
 
 /**
  * A failed API call. `retryable` says whether trying again later can help (429, 5xx, network,
- * timeout); the job then throws and pg-boss retries it with backoff. Message and `code` come from
+ * timeout); the job then throws and BullMQ retries it with backoff. Message and `code` come from
  * the response, truncated; no request data or secrets are included.
  */
 export class ApiError extends Error {
@@ -67,9 +70,25 @@ export class HttpClient {
     this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
+  /**
+   * `request`, then check the response against `schema`. A response that doesn't match is an
+   * `ApiError` with code `invalid_response` (not retryable: the API contract changed). The message
+   * lists the paths that failed, never the values (they may hold personal data).
+   */
+  async requestParsed<S extends z.ZodType>(method: string, path: string, schema: S, options: RequestOptions = {}): Promise<z.output<S>> {
+    const raw = await this.request<unknown>(method, path, options);
+    const parsed = schema.safeParse(raw);
+    if (parsed.success) return parsed.data;
+    const where = [...new Set(parsed.error.issues.map((i) => i.path.join('.') || '(root)'))].slice(0, 5).join(', ');
+    throw new ApiError(this.opts.service, method, path, 200, `unexpected response shape at ${where}`, false, 'invalid_response');
+  }
+
   async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
     const url = new URL(path.replace(/^\//, ''), this.opts.baseUrl.endsWith('/') ? this.opts.baseUrl : `${this.opts.baseUrl}/`);
-    for (const [k, v] of Object.entries(options.query ?? {})) if (v !== undefined) url.searchParams.set(k, v);
+    for (const [k, v] of Object.entries(options.query ?? {})) {
+      if (Array.isArray(v)) for (const item of v) url.searchParams.append(k, item);
+      else if (v !== undefined) url.searchParams.set(k, v);
+    }
 
     const max429 = this.opts.max429Retries ?? 2;
     for (let attempt = 0; ; attempt++) {

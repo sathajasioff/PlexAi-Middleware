@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Prisma, disconnectPrisma, getPrisma } from '@plexai-mw/db';
+import { disconnectPrisma, getPrisma } from '@plexai-mw/db';
 import { createLogger } from '@plexai-mw/logger';
-import { ALL_QUEUES, DEFAULT_PGBOSS_SCHEMA, QUEUES, QueueClient } from '@plexai-mw/queue';
+import { Worker } from 'bullmq';
+import { ALL_QUEUES, QUEUES, QueueClient } from '@plexai-mw/queue';
 import { hashPassword, signToken } from '@plexai-mw/security';
 import { loadAdminApiConfig } from './config.js';
 import { stringsIn } from './lib/search.js';
@@ -11,7 +12,7 @@ import { healthOf } from './routes/connections.js';
 import { buildServer } from './server.js';
 
 const JWT_SECRET = 'test-admin-jwt-secret-0123456789abcdef';
-const baseEnv = { DATABASE_URL: 'postgres://u@localhost/db', ADMIN_JWT_SECRET: JWT_SECRET };
+const baseEnv = { DATABASE_URL: 'postgres://u@localhost/db', REDIS_URL: 'redis://localhost:6379', ADMIN_JWT_SECRET: JWT_SECRET };
 
 describe('admin-api units', () => {
   it('ADMIN_API_PORT wins over PORT; origins are split', () => {
@@ -37,7 +38,7 @@ describe('admin-api units', () => {
   });
 });
 
-describe.skipIf(!process.env.DATABASE_URL)('admin-api (against Postgres)', () => {
+describe.skipIf(!process.env.DATABASE_URL || !process.env.REDIS_URL)('admin-api (against Postgres + Redis)', () => {
   const prisma = getPrisma();
   const log = createLogger('admin-api-test', { level: 'silent' });
   const config = loadAdminApiConfig({ ...process.env, ADMIN_JWT_SECRET: JWT_SECRET, LOGIN_RATE_LIMIT_PER_MINUTE: '5' });
@@ -62,8 +63,10 @@ describe.skipIf(!process.env.DATABASE_URL)('admin-api (against Postgres)', () =>
     return e;
   };
 
+  // Own Redis prefix: no worker runs these queues, so test jobs stay where the test puts them.
+  const prefix = `test-${randomUUID().slice(0, 8)}`;
   beforeAll(async () => {
-    queue = new QueueClient({ connectionString: process.env.DATABASE_URL!, logger: log });
+    queue = new QueueClient({ redisUrl: process.env.REDIS_URL!, logger: log, prefix });
     await queue.start(ALL_QUEUES);
     app = await buildServer({ config, prisma, queue, logger: log });
     await prisma.adminUser.create({ data: { email: adminEmail, passwordHash: await hashPassword(password) } });
@@ -71,7 +74,7 @@ describe.skipIf(!process.env.DATABASE_URL)('admin-api (against Postgres)', () =>
   });
 
   afterAll(async () => {
-    for (const id of jobIds) await queue.boss.deleteJob(QUEUES.plexaiUpdateStatus.name, id);
+    for (const key of await queue.redis.keys(`${prefix}:*`)) await queue.redis.del(key);
     await prisma.event.deleteMany({ where: { id: { in: eventIds } } });
     await prisma.contactMap.deleteMany({ where: { email: userEmail } });
     await prisma.adminUser.deleteMany({ where: { email: adminEmail } });
@@ -132,15 +135,16 @@ describe.skipIf(!process.env.DATABASE_URL)('admin-api (against Postgres)', () =>
 
   it('shows the failure reason per job and retries only the failed job', async () => {
     const event = await newEvent('billing', 'plan.expired', { subscriptionId: randomUUID(), plexaiUserId }, 'failed');
-    // A job that no worker picks up during the test (starts in an hour), then marked failed the way
-    // the queue monitoring leaves it.
-    const jobId = (await queue.publish(QUEUES.plexaiUpdateStatus, { eventId: event.id, plexaiUserId, action: 'expire' }, { startAfter: 3600 }))!;
+    // A job that used up all 6 attempts: its earlier attempts are recorded directly, then a worker
+    // driven by hand takes it once more and fails it, the way the queue monitoring leaves it.
+    const jobId = await queue.publish(QUEUES.plexaiUpdateStatus, { eventId: event.id, plexaiUserId, action: 'expire' });
     jobIds.push(jobId);
-    await prisma.$executeRaw(Prisma.sql`
-      UPDATE ${Prisma.raw(`"${DEFAULT_PGBOSS_SCHEMA}"`)}.job
-      SET state = 'failed', retry_count = 5, completed_on = now(),
-          output = ${JSON.stringify({ error: 'ApiError: plexai PATCH /users/x/status failed (503): down', permanent: false, attempt: 6 })}::jsonb
-      WHERE id = ${jobId}::uuid`);
+    await queue.redis.hset(`${prefix}:${QUEUES.plexaiUpdateStatus.name}:${jobId}`, { atm: 5, ats: 5 });
+    const worker = new Worker(QUEUES.plexaiUpdateStatus.name, null, { connection: queue.redis, prefix, autorun: false });
+    const taken = await worker.getNextJob('test-token');
+    expect(taken?.id).toBe(jobId);
+    await taken!.moveToFailed(new Error('ApiError: plexai PATCH /users/x/status failed (503): down'), 'test-token');
+    await worker.close();
 
     const detail = (await api('GET', `/api/events/${event.id}`)).json();
     expect(detail.canRetry).toBe(true);
@@ -153,8 +157,7 @@ describe.skipIf(!process.env.DATABASE_URL)('admin-api (against Postgres)', () =>
     expect(retry.statusCode).toBe(202);
     expect(retry.json()).toEqual({ retried: [{ queue: 'plexai.updateStatus', jobId }] });
     expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('pending');
-    const [job] = await queue.boss.findJobs(QUEUES.plexaiUpdateStatus.name, { id: jobId });
-    expect(job).toMatchObject({ state: 'retry', retryLimit: 6 });
+    expect(await (await queue.queueFor(QUEUES.plexaiUpdateStatus).getJob(jobId))!.getState()).toBe('waiting');
     const retried = (await api('GET', `/api/events/${event.id}`)).json();
     expect(retried.jobs[0]).toMatchObject({ state: 'retry', attempts: 6, maxAttempts: 7 });
 

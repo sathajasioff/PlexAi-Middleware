@@ -16,7 +16,7 @@ export interface GhlChanges {
   fields: Record<string, CustomFieldValue>;
 }
 
-/** What each PlexAi webhook changes on the GHL contact. Pure, so it is easy to test and review. */
+/** What each PlexAi event changes on the GHL contact. Pure, so it is easy to test and review. */
 export function ghlChangesFor(event: PlexaiEvent): GhlChanges {
   const d = event.data;
   switch (event.type) {
@@ -48,7 +48,7 @@ export function ghlChangesFor(event: PlexaiEvent): GhlChanges {
 }
 
 /**
- * Apply a stored PlexAi webhook (`Event.id`) to GHL. `user.registered` upserts the contact and
+ * Apply a stored PlexAi event (`Event.id`, from the PlexAi poller) to GHL. `user.registered` upserts the contact and
  * links it; other events need an existing link and are skipped (with a warning) without one.
  */
 export async function handlePlexaiEvent(deps: GhlSyncDeps, data: JobData<'ghl.handlePlexaiEvent'>, ctx: JobContext) {

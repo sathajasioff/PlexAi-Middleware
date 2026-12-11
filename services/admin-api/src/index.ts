@@ -11,7 +11,7 @@ async function main() {
   const config = loadAdminApiConfig();
   const logger = createLogger('admin-api', { level: config.LOG_LEVEL });
   const prisma = getPrisma();
-  const queue = new QueueClient({ connectionString: config.DATABASE_URL, logger });
+  const queue = new QueueClient({ redisUrl: config.REDIS_URL, logger });
   await queue.start(ALL_QUEUES); // so job lookups work even before every worker has run once
 
   const app = await buildServer({ config, prisma, queue, logger });

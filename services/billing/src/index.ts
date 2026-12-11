@@ -1,7 +1,7 @@
 import { StripeClient } from '@plexai-mw/clients';
-import { disconnectPrisma, getPrisma, prismaEventStatusStore } from '@plexai-mw/db';
+import { disconnectPrisma, getPrisma, prismaEventStatusStore, prismaOutboxStore } from '@plexai-mw/db';
 import { createLogger } from '@plexai-mw/logger';
-import { QueueClient } from '@plexai-mw/queue';
+import { OutboxRelay, QueueClient } from '@plexai-mw/queue';
 import { loadBillingConfig } from './config.js';
 import { StripeProvider } from './providers/stripe.js';
 import { BILLING_QUEUES, startBilling } from './worker.js';
@@ -14,7 +14,7 @@ async function main() {
   const logger = createLogger('billing', { level: config.LOG_LEVEL });
   const prisma = getPrisma();
   const queue = new QueueClient({
-    connectionString: config.DATABASE_URL,
+    redisUrl: config.REDIS_URL,
     logger,
     // Event status + failure alerts (Phase 5): failed after max retries -> notification.sendAlert.
     monitoring: {
@@ -28,8 +28,11 @@ async function main() {
     new StripeClient({ secretKey: config.STRIPE_SECRET_KEY, baseUrl: config.STRIPE_API_BASE_URL }),
     { [config.STRIPE_PRICE_6_MONTHS]: '6_months', [config.STRIPE_PRICE_1_YEAR]: '1_year' },
   );
-  await startBilling({ prisma, queue, stripe }, { concurrency: config.WORKER_CONCURRENCY, expiryCron: config.EXPIRY_SWEEP_CRON });
-  logger.info({ expiryCron: config.EXPIRY_SWEEP_CRON }, 'billing started');
+  // Jobs billing writes inside its transactions (activate plan, GHL state) are sent from the outbox.
+  const relay = new OutboxRelay({ store: prismaOutboxStore(prisma), queue, logger });
+  relay.start();
+  await startBilling({ prisma, queue, stripe }, { concurrency: config.WORKER_CONCURRENCY });
+  logger.info('billing started');
 
   let stopping = false;
   const shutdown = async (signal: string) => {
@@ -37,6 +40,7 @@ async function main() {
     stopping = true;
     logger.info({ signal }, 'shutting down');
     try {
+      await relay.stop();
       await queue.stop();
       await disconnectPrisma();
     } finally {

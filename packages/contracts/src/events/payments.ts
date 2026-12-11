@@ -1,17 +1,14 @@
 import { z } from 'zod';
 import { CurrencySchema, EmailSchema, NonEmptyString, PlanSchema } from '../common.js';
 
-// Payment events (see docs/EVENTS.md §3.2). These are the *normalized* shapes the Stripe adapter
-// (Phase 4) produces from raw Stripe webhooks; the raw bodies are verified with `Stripe-Signature`
-// and stored as-is in `Event.payload`.
+// Payment events (see docs/EVENTS.md §3.2). The scheduler's Stripe poller reads raw events from
+// the Stripe Events API (authenticated with the secret key, so no signature is involved) and
+// stores them as-is in `Event.payload`; billing re-fetches the object before acting.
 //
 // Decision (Phase 0): Stripe is the payment provider. `amount` is in minor units (cents), as
 // Stripe reports it. `provider` stays an enum so another adapter can be added later.
 
-/**
- * Raw Stripe webhook event types the gateway accepts (docs/EVENTS.md §3.2). Others are
- * acknowledged and ignored. Billing normalizes accepted events into the schemas below (Phase 4).
- */
+/** Stripe event types the Stripe poller asks for (docs/EVENTS.md §3.2). Others are never fetched. */
 export const STRIPE_EVENT_TYPES = [
   'checkout.session.completed',
   'invoice.paid',
@@ -20,13 +17,6 @@ export const STRIPE_EVENT_TYPES = [
   'charge.refunded',
 ] as const;
 export type StripeEventType = (typeof STRIPE_EVENT_TYPES)[number];
-
-/** Minimal shape of a raw Stripe event, enough for the gateway to store and route it. */
-export const StripeWebhookEnvelopeSchema = z.looseObject({
-  id: z.string().startsWith('evt_'),
-  type: NonEmptyString,
-  object: z.literal('event'),
-});
 
 export const PaymentProviderSchema = z.enum(['stripe']);
 export type PaymentProvider = z.infer<typeof PaymentProviderSchema>;

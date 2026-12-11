@@ -1,5 +1,5 @@
 {
-  "name": "@plexai-mw/gateway",
+  "name": "@plexai-mw/scheduler",
   "version": "0.1.0",
   "private": true,
   "main": "dist/index.js",
@@ -7,17 +7,15 @@
     "dev": "tsx watch --env-file=../../.env src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
-    "test": "vitest run --root ../.. services/gateway"
+    "test": "vitest run --root ../.. services/scheduler"
   },
   "dependencies": {
-    "@fastify/rate-limit": "^11.3.0",
+    "@plexai-mw/clients": "*",
     "@plexai-mw/config": "*",
     "@plexai-mw/contracts": "*",
     "@plexai-mw/db": "*",
     "@plexai-mw/logger": "*",
     "@plexai-mw/queue": "*",
-    "fastify": "^5.12.8",
-    "@plexai-mw/security": "*",
     "zod": "^4.6.7"
   }
 }

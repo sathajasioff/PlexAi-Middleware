@@ -55,7 +55,7 @@ export async function eventRoutes(app: FastifyInstance, deps: RouteDeps) {
 
     const values = [...stringsIn(event.payload)];
     const [jobs, contact] = await Promise.all([
-      findEventJobs(deps.queue, event.id),
+      findEventJobs(deps.queue, deps.prisma, event.id),
       values.length
         ? deps.prisma.contactMap.findFirst({
             where: { OR: [{ email: { in: values.map((v) => v.toLowerCase()) } }, { plexaiUserId: { in: values } }, { ghlContactId: { in: values } }] },

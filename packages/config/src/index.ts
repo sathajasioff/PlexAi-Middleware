@@ -15,20 +15,14 @@ export const baseEnv = {
   DATABASE_URL: z
     .string()
     .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// or postgresql:// connection string'),
+  /** Redis for the BullMQ queues and repeatable jobs. A secret when it holds a password: never logged. */
+  REDIS_URL: z.string().regex(/^rediss?:\/\//, 'must be a redis:// or rediss:// URL'),
 };
 
-/** For services with an HTTP listener (gateway, admin-api, optional worker health endpoint). */
+/** For services with an HTTP listener (admin-api, optional worker health endpoint). */
 export const httpEnv = {
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   HOST: z.string().default('0.0.0.0'),
-};
-
-/** Secrets used to verify incoming webhooks (gateway). */
-export const webhookSecretsEnv = {
-  GHL_WEBHOOK_SECRET: nonEmpty,
-  PLEXAI_WEBHOOK_SECRET: nonEmpty,
-  /** Optional: without it, /webhooks/payments answers 503 (not configured). */
-  STRIPE_WEBHOOK_SECRET: nonEmpty.optional(),
 };
 
 export const ghlEnv = {
@@ -42,10 +36,15 @@ export const plexaiEnv = {
   PLEXAI_API_KEY: nonEmpty,
 };
 
-export const stripeEnv = {
+/** Stripe API access (scheduler's Stripe poller, billing). */
+export const stripeApiEnv = {
   STRIPE_SECRET_KEY: nonEmpty,
   /** Override only for tests / mocks. */
   STRIPE_API_BASE_URL: z.url().default('https://api.stripe.com/v1'),
+};
+
+export const stripeEnv = {
+  ...stripeApiEnv,
   /** One Stripe Price per plan: the plan is read from the paid Price, never from form data. */
   STRIPE_PRICE_6_MONTHS: nonEmpty,
   STRIPE_PRICE_1_YEAR: nonEmpty,

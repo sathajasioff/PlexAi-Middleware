@@ -1,6 +1,6 @@
 import { GHL_FIELDS, GHL_STAGES, GHL_TAGS, type JobData } from '@plexai-mw/contracts';
-import { findContactByEmail, linkContact } from '@plexai-mw/db';
-import { fromPrisma, QUEUES, type JobContext } from '@plexai-mw/queue';
+import { findContactByEmail, linkContact, prismaOutbox } from '@plexai-mw/db';
+import { QUEUES, type JobContext } from '@plexai-mw/queue';
 import type { PlexaiSyncDeps } from '../deps.js';
 
 /**
@@ -33,7 +33,7 @@ export async function createUser(deps: PlexaiSyncDeps, data: JobData<'plexai.cre
 
   await deps.prisma.$transaction(async (tx) => {
     await linkContact(tx, { email: data.email, plexaiUserId: user.id, ghlContactId: data.ghlContactId });
-    const db = fromPrisma(tx);
+    const outbox = prismaOutbox(tx);
     const ref = { eventId: data.eventId, email: data.email, ghlContactId: data.ghlContactId };
     await deps.queue.publish(
       QUEUES.ghlUpdateCustomFields,
@@ -44,11 +44,11 @@ export async function createUser(deps: PlexaiSyncDeps, data: JobData<'plexai.cre
           ...(user.status ? { [GHL_FIELDS.plexaiStatus]: user.status } : {}),
         },
       },
-      { db },
+      { outbox },
     );
     if (pending) {
-      await deps.queue.publish(QUEUES.ghlApplyTags, { ...ref, add: [GHL_TAGS.pendingPayment] }, { db });
-      await deps.queue.publish(QUEUES.ghlUpdatePipeline, { ...ref, stage: GHL_STAGES.pendingPayment }, { db });
+      await deps.queue.publish(QUEUES.ghlApplyTags, { ...ref, add: [GHL_TAGS.pendingPayment] }, { outbox });
+      await deps.queue.publish(QUEUES.ghlUpdatePipeline, { ...ref, stage: GHL_STAGES.pendingPayment }, { outbox });
     }
   });
 }

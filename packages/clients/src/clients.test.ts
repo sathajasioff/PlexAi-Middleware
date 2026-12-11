@@ -202,3 +202,64 @@ describe('StripeClient', () => {
     expect(stripeId(null)).toBeNull();
   });
 });
+
+describe('polling endpoints', () => {
+  const user = (id: string, updatedAt: string) => ({ id, email: `${id}@b.co`, createdAt: '2026-12-01T00:00:00Z', updatedAt });
+
+  it('PlexAi: GET /users?updated_since= follows nextCursor and validates each user', async () => {
+    const f = fakeFetch(
+      json(200, { data: [user('u1', '2026-12-10T10:00:00Z')], nextCursor: 'c2' }),
+      json(200, { data: [user('u2', '2026-12-10T11:00:00Z')], nextCursor: null }),
+    );
+    const plexai = new PlexaiClient({ baseUrl: 'https://plexai.test/api/v1', apiKey: 'k', fetch: f.fetch, ...noSleep });
+    const users = await plexai.listUsersUpdatedSince(new Date('2026-12-10T09:58:00Z'), { pageSize: 1 });
+    expect(users.map((u) => u.id)).toEqual(['u1', 'u2']);
+    expect(f.calls[0].url).toBe('https://plexai.test/api/v1/users?updated_since=2026-12-10T09%3A58%3A00.000Z&limit=1');
+    expect(f.calls[1].url).toContain('cursor=c2');
+  });
+
+  it('PlexAi: an unexpected response shape is a non-retryable error naming fields, never values', async () => {
+    const f = fakeFetch(json(200, { data: [{ id: 'u1', email: 'secret@b.co' }] }));
+    const plexai = new PlexaiClient({ baseUrl: 'https://plexai.test', apiKey: 'k', fetch: f.fetch, ...noSleep });
+    const err = await plexai.listUsersUpdatedSince(new Date()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ retryable: false, code: 'invalid_response' });
+    expect((err as Error).message).toContain('data.0.createdAt');
+    expect((err as Error).message).not.toContain('secret@b.co');
+  });
+
+  it('Stripe: lists events by type since a time, all pages, returned oldest first', async () => {
+    const evt = (id: string, created: number) => ({ id, type: 'invoice.paid', created, data: { object: { id: `in_${id}` } } });
+    const f = fakeFetch(
+      json(200, { data: [evt('evt_3', 30), evt('evt_2', 20)], has_more: true }),
+      json(200, { data: [evt('evt_1', 10)], has_more: false }),
+    );
+    const stripe = new StripeClient({ secretKey: 'sk_test', baseUrl: 'https://stripe.test/v1', fetch: f.fetch, ...noSleep });
+    const events = await stripe.listEventsSince(['invoice.paid', 'charge.refunded'], 5, { pageSize: 2 });
+    expect(events.map((e) => e.id)).toEqual(['evt_1', 'evt_2', 'evt_3']);
+    const first = new URL(f.calls[0].url);
+    expect(first.searchParams.getAll('types[]')).toEqual(['invoice.paid', 'charge.refunded']);
+    expect(first.searchParams.get('created[gte]')).toBe('5');
+    expect(new URL(f.calls[1].url).searchParams.get('starting_after')).toBe('evt_2');
+  });
+
+  it('Stripe: refuses a partial list (it would drop the oldest events)', async () => {
+    const f = fakeFetch(json(200, { data: [{ id: 'evt_9', type: 'invoice.paid', created: 9, data: { object: { id: 'in_9' } } }], has_more: true }));
+    const stripe = new StripeClient({ secretKey: 'sk_test', baseUrl: 'https://stripe.test/v1', fetch: f.fetch, ...noSleep });
+    await expect(stripe.listEventsSince(['invoice.paid'], 0, { maxPages: 1 })).rejects.toThrow(/refusing a partial list/);
+  });
+
+  it('GHL: lists form submissions by day range, all pages', async () => {
+    const sub = (id: string) => ({ id, contactId: `c_${id}`, formId: 'f1', createdAt: '2026-12-10T10:00:00.000Z', email: `${id}@b.co`, others: {} });
+    const f = fakeFetch(
+      json(200, { submissions: [sub('s1')], meta: { nextPage: 2 } }),
+      json(200, { submissions: [sub('s2')], meta: { nextPage: null } }),
+    );
+    const ghl = new GhlClient({ baseUrl: 'https://ghl.test', locationId: 'loc1', token: () => 't', fetch: f.fetch, ...noSleep });
+    const subs = await ghl.listFormSubmissions({ from: new Date('2026-12-09T23:00:00Z'), to: new Date('2026-12-10T10:05:00Z'), formId: 'f1' });
+    expect(subs.map((s) => s.id)).toEqual(['s1', 's2']);
+    const q = new URL(f.calls[0].url).searchParams;
+    expect(Object.fromEntries(q)).toMatchObject({ locationId: 'loc1', startAt: '2026-12-09', endAt: '2026-12-10', formId: 'f1', page: '1' });
+    expect(new URL(f.calls[1].url).searchParams.get('page')).toBe('2');
+  });
+});

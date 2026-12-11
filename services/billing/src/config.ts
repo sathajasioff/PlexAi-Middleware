@@ -5,8 +5,6 @@ export const billingEnv = {
   ...baseEnv,
   ...monitoringEnv,
   ...stripeEnv,
-  /** How often to look for periods past their end date (pg-boss cron, UTC). */
-  EXPIRY_SWEEP_CRON: z.string().min(1).default('*/15 * * * *'),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(2),
 };
 

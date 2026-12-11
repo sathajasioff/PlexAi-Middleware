@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import { GHL_FIELDS, GHL_PLAN_STATE_TAGS, GHL_STAGES, GHL_TAGS, type Plan } from '@plexai-mw/contracts';
-import { findContactByEmail, type Prisma, type Subscription } from '@plexai-mw/db';
-import { fromPrisma, QUEUES, type JobContext } from '@plexai-mw/queue';
+import { findContactByEmail, prismaOutbox, type Prisma, type Subscription } from '@plexai-mw/db';
+import { QUEUES, type JobContext } from '@plexai-mw/queue';
 import type { BillingDeps } from './deps.js';
 import { periodFor } from './periods.js';
 import type { VerifiedPayment } from './providers/stripe.js';
 
 type Tx = Prisma.TransactionClient;
 
-/** The parts of a stored Stripe webhook billing reads. The gateway validated the envelope. */
+/** The parts of a stored Stripe event billing reads (the poller validated it against the Events API schema). */
 const StoredStripeEvent = z.looseObject({
   id: z.string(),
   type: z.string(),
@@ -95,7 +95,7 @@ export async function recordPaidPeriod(deps: BillingDeps, payment: VerifiedPayme
   await deps.prisma.$transaction(async (tx) => {
     const claimed = await tx.subscription.updateMany({ where: { id: row.id, plexaiUserId: null }, data: { plexaiUserId } });
     if (claimed.count === 0) return; // a concurrent run got here first
-    const db = fromPrisma(tx);
+    const outbox = prismaOutbox(tx);
     await deps.queue.publish(
       QUEUES.plexaiActivatePlan,
       {
@@ -107,7 +107,7 @@ export async function recordPaidPeriod(deps: BillingDeps, payment: VerifiedPayme
         endsAt: row.endsAt!.toISOString(),
         paymentRef: row.paymentRef ?? undefined,
       },
-      { db },
+      { outbox },
     );
     await publishGhlState(deps, tx, { eventId, email: row.email, ghlContactId }, {
       tag: GHL_TAGS.customer(row.plan as Plan),
@@ -133,15 +133,15 @@ export async function publishGhlState(
   ref: { eventId: string; email: string; ghlContactId?: string | null },
   state: { tag: string; stage?: string; fields?: Record<string, string | null> },
 ) {
-  const db = fromPrisma(tx);
+  const outbox = prismaOutbox(tx);
   const contact = { eventId: ref.eventId, email: ref.email, ghlContactId: ref.ghlContactId ?? undefined };
   await deps.queue.publish(
     QUEUES.ghlApplyTags,
     { ...contact, add: [state.tag], remove: GHL_PLAN_STATE_TAGS.filter((t) => t !== state.tag) },
-    { db },
+    { outbox },
   );
-  if (state.stage) await deps.queue.publish(QUEUES.ghlUpdatePipeline, { ...contact, stage: state.stage }, { db });
-  if (state.fields) await deps.queue.publish(QUEUES.ghlUpdateCustomFields, { ...contact, fields: state.fields }, { db });
+  if (state.stage) await deps.queue.publish(QUEUES.ghlUpdatePipeline, { ...contact, stage: state.stage }, { outbox });
+  if (state.fields) await deps.queue.publish(QUEUES.ghlUpdateCustomFields, { ...contact, fields: state.fields }, { outbox });
 }
 
 /** End access for a period's owner (expiry or refund), unless another paid period covers them. */
@@ -158,7 +158,7 @@ export async function endAccess(
   const link = await findContactByEmail(tx, email);
   const plexaiUserId = rows.find((r) => r.plexaiUserId)?.plexaiUserId ?? link?.plexaiUserId;
   if (plexaiUserId) {
-    await deps.queue.publish(QUEUES.plexaiUpdateStatus, { eventId, plexaiUserId, action: outcome.action }, { db: fromPrisma(tx) });
+    await deps.queue.publish(QUEUES.plexaiUpdateStatus, { eventId, plexaiUserId, action: outcome.action }, { outbox: prismaOutbox(tx) });
   }
   await publishGhlState(deps, tx, { eventId, email, ghlContactId: link?.ghlContactId }, {
     tag: outcome.tag,

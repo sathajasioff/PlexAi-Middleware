@@ -13,7 +13,7 @@ import { NOTIFICATION_QUEUES, startNotification } from './worker.js';
 async function main() {
   const config = loadNotificationConfig();
   const logger = createLogger('notification', { level: config.LOG_LEVEL });
-  const queue = new QueueClient({ connectionString: config.DATABASE_URL, logger });
+  const queue = new QueueClient({ redisUrl: config.REDIS_URL, logger });
   await queue.start(NOTIFICATION_QUEUES);
 
   const channels: AlertChannel[] = [];

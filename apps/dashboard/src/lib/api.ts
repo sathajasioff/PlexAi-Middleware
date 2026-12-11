@@ -109,7 +109,15 @@ export interface Integration {
   lastSuccessAt: string | null;
   lastFailureAt: string | null;
   lastError: string | null;
-  lastWebhookAt: string | null;
+  /** The integration's poller (null for alerts, which has none). */
+  poll: {
+    lastRunAt: string | null;
+    lastSuccessAt: string | null;
+    /** Set while the latest run failed. */
+    lastError: string | null;
+    lastFetched: number;
+    lastIngested: number;
+  } | null;
 }
 
 export interface Mapping {

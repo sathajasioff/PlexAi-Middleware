@@ -1,12 +1,11 @@
 import { z } from 'zod';
 import { EmailSchema, IsoDateTimeSchema, LanguageSchema, NonEmptyString, PlanSchema } from './common.js';
 
-// Payload schemas for every pg-boss job. Queue names and retry policies live in
+// Payload schemas for every BullMQ job. Queue names and retry policies live in
 // `packages/queue/src/queues.ts`; this file only describes the data.
 //
-// Jobs triggered by an incoming webhook carry `eventId` (= `Event.id`) so logs correlate and the
-// worker can load the stored event. Field lists are provisional and will be refined when each
-// worker is implemented (Phase 3 / 4 / 5).
+// Jobs triggered by a stored Event (one the pollers fetched) carry `eventId` (= `Event.id`) so logs
+// correlate and the worker can load the stored event.
 
 export const EventIdSchema = z.uuid();
 
@@ -38,7 +37,7 @@ export const JobSchemas = {
     ...contactRef,
     stage: NonEmptyString,
   }),
-  /** Apply a PlexAi webhook event to GHL (tags / pipeline / fields via `FieldMapping`). */
+  /** Apply a PlexAi event (from the PlexAi poller) to GHL: tags, pipeline stage, custom fields. */
   'ghl.handlePlexaiEvent': z.object({ ...eventRef }),
   'ghl.updateCustomFields': z.object({
     ...eventRef,
@@ -75,8 +74,20 @@ export const JobSchemas = {
   'billing.verifyPayment': z.object({ ...eventRef }),
   'billing.handleRenewal': z.object({ ...eventRef }),
   'billing.handleExpiry': z.object({ subscriptionId: z.uuid() }),
-  /** Cron (pg-boss schedule): find active periods past `endsAt` and enqueue `billing.handleExpiry`. */
+  /** Hourly (scheduler): find active periods past `endsAt` and enqueue `billing.handleExpiry`. */
   'billing.expirySweep': z.object({}),
+
+  // --- scheduler (repeatable jobs; the data is empty, each run reads its cursor) ---
+  /** Fetch new GHL form submissions -> Events -> plexai.createUser. */
+  'scheduler.pollGhl': z.object({}),
+  /** Fetch new Stripe events -> Events -> billing.verifyPayment. */
+  'scheduler.pollStripe': z.object({}),
+  /** Fetch changed PlexAi users, diff with the snapshot -> Events -> ghl.handlePlexaiEvent. */
+  'scheduler.pollPlexai': z.object({}),
+  /** Daily: users with no login for 7 / 14 / 30 days -> user.inactive Events. */
+  'scheduler.inactivityCheck': z.object({}),
+  /** Hourly: stuck outbox rows, orphaned Events, stale pollers, paid checkouts with no plan. */
+  'scheduler.reconcile': z.object({}),
 
   // --- notification ---------------------------------------------------------
   'notification.sendAlert': z.object({

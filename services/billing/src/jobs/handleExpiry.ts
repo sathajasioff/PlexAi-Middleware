@@ -14,7 +14,7 @@ export async function handleExpiry(deps: BillingDeps, data: JobData<'billing.han
     const row = await tx.subscription.findUnique({ where: { id: data.subscriptionId } });
     if (!row || row.status !== 'active' || !row.endsAt || row.endsAt > now) return null;
     await tx.subscription.update({ where: { id: row.id }, data: { status: 'expired' } });
-    // No webhook caused this: record an internal event so the follow-up jobs (and the dashboard)
+    // No external event caused this: record an internal event so the follow-up jobs (and the dashboard)
     // have an event id to correlate with. One per period.
     const event = await tx.event.upsert({
       where: { externalId: `billing:expired:${row.id}` },

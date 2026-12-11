@@ -8,7 +8,7 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 /**
  * Event ids matching a free-text query: event id, external id, or anything in the payload. When
  * the query names a contact (email, PlexAi user id or GHL contact id), the contact's other ids are
- * searched too, so an email finds the PlexAi webhooks (which only carry the user id).
+ * searched too, so an email finds the PlexAi events (which only carry the user id).
  */
 export async function searchEventIds(prisma: PrismaClient, query: string): Promise<string[]> {
   const q = query.trim();

@@ -3,22 +3,23 @@ import { z } from 'zod';
 import { ConfigError, baseEnv, encryptionEnv, ghlEnv, loadConfig } from './index.js';
 
 const DB = 'postgresql://u:p@localhost:5432/db';
+const REDIS = 'redis://localhost:6379';
 
 describe('loadConfig', () => {
   it('applies defaults and returns a frozen object', () => {
-    const c = loadConfig(baseEnv, { DATABASE_URL: DB });
-    expect(c).toMatchObject({ NODE_ENV: 'development', LOG_LEVEL: 'info', DATABASE_URL: DB });
+    const c = loadConfig(baseEnv, { DATABASE_URL: DB, REDIS_URL: REDIS });
+    expect(c).toMatchObject({ NODE_ENV: 'development', LOG_LEVEL: 'info', DATABASE_URL: DB, REDIS_URL: REDIS });
     expect(Object.isFrozen(c)).toBe(true);
   });
 
   it('only requires the fragments a service asks for', () => {
-    expect(() => loadConfig(baseEnv, { DATABASE_URL: DB })).not.toThrow();
-    expect(() => loadConfig({ ...baseEnv, ...ghlEnv }, { DATABASE_URL: DB })).toThrow(ConfigError);
+    expect(() => loadConfig(baseEnv, { DATABASE_URL: DB, REDIS_URL: REDIS })).not.toThrow();
+    expect(() => loadConfig({ ...baseEnv, ...ghlEnv }, { DATABASE_URL: DB, REDIS_URL: REDIS })).toThrow(ConfigError);
   });
 
   it('treats empty values as missing and lists every problem', () => {
     try {
-      loadConfig({ ...baseEnv, ...ghlEnv }, { DATABASE_URL: DB, GHL_LOCATION_ID: '' });
+      loadConfig({ ...baseEnv, ...ghlEnv }, { DATABASE_URL: DB, REDIS_URL: REDIS, GHL_LOCATION_ID: '' });
       expect.unreachable();
     } catch (err) {
       expect(err).toBeInstanceOf(ConfigError);
@@ -32,7 +33,7 @@ describe('loadConfig', () => {
   it('never includes values in error messages', () => {
     const secret = 'mysql://super-secret-password@host/db';
     try {
-      loadConfig(baseEnv, { DATABASE_URL: secret });
+      loadConfig(baseEnv, { DATABASE_URL: secret, REDIS_URL: REDIS });
       expect.unreachable();
     } catch (err) {
       expect((err as Error).message).toContain('DATABASE_URL');

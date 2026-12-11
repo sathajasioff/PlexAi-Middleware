@@ -1,12 +1,10 @@
 import { z } from 'zod';
 import { EmailSchema, LanguageSchema, NonEmptyString, PlanSchema } from '../common.js';
 
-// Incoming webhooks from GHL workflows -> gateway `/webhooks/ghl` (see docs/EVENTS.md).
-//
-// ASSUMPTION: the GHL workflow "Webhook" action is configured to POST a flat JSON body with a
-// `type` field and exactly these field names (mapped from {{contact.*}} merge fields).
-// GHL workflow webhooks carry no delivery id; how the gateway derives `Event.externalId`
-// is decided in Phase 2.
+// GHL events, derived by the scheduler's GHL poller from form submissions
+// (`GET /forms/submissions`, see docs/EVENTS.md §3.1). The poller maps each submission's fields
+// into this shape (field keys configurable, see services/scheduler) and stores the submission
+// itself as `Event.payload`; `Event.externalId` = `ghl:submission:<submission id>`.
 
 export const GhlFormSubmittedSchema = z.object({
   type: z.literal('form.submitted'),
